@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R1Xf71EnpAHu9NphxaLbpVcbg4p7BzudRTE1Tt1AAtQ='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KhWn8/M6kujoJi18htPS8hL07sH5o7Z+VPQDS8i5qOI='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Трекер задач — Рабочее пространство</title>
@@ -2194,13 +2194,22 @@
         <button id="closeSyncModalBtn" class="btn-close-modal" type="button" aria-label="Закрыть окно">✕</button>
       </div>
 
+      <form id="joinRoomForm" class="form-grid" style="margin-bottom:20px">
+        <div class="form-field">
+          <label for="inviteLinkInput">Ссылка-приглашение</label>
+          <input id="inviteLinkInput" class="form-input" type="text" inputmode="url"
+            autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Вставьте ссылку на общую комнату" />
+        </div>
+        <button id="joinRoomBtn" class="btn-primary" type="submit">Войти в комнату</button>
+      </form>
+
       <form id="syncForm" class="form-grid">
         <div class="form-field">
           <label for="syncRoomInput">Название комнаты</label>
           <input id="syncRoomInput" class="form-input" type="text" required maxlength="120" placeholder="workspace-demo" />
         </div>
 
-        <div id="syncStatusMsg" class="sync-status-msg"></div>
+        <div id="syncStatusMsg" class="sync-status-msg" role="status" aria-live="polite"></div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button id="copyInviteBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem; flex:1;" type="button">Скопировать ссылку-приглашение</button>
@@ -3391,6 +3400,15 @@
       // ======================================================================
       // MODULE 5: CLOUD SYNC (Supabase Realtime + localStorage cache)
       // ======================================================================
+      function roomFromInvite(url) {
+        if (url.origin !== location.origin) return null;
+        const params = new URLSearchParams(url.hash.slice(1));
+        const name = params.get("room");
+        const token = params.get("invite");
+        if (!name?.trim() || name.length > 120 || !/^[a-f0-9]{64}$/.test(token || "")) return null;
+        return { name, token };
+      }
+
       const CloudSync = {
         room: null,
         revision: null,
@@ -3445,6 +3463,7 @@
             try { localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(room)); } catch (e) {}
             document.getElementById("syncRoomInput").value = room.name;
             this.showStatus("Подключено к комнате «" + room.name + "»");
+            return true;
           } catch (error) {
             this.showStatus(error.message === "Room name already in use"
               ? "Это название уже занято. Выберите другое."
@@ -3509,11 +3528,8 @@
 
         start() {
           this.renderConnection();
-          const params = new URLSearchParams(location.hash.slice(1));
-          const token = params.get("invite");
-          let room;
-          if (token) {
-            room = { name: params.get("room"), token };
+          let room = roomFromInvite(new URL(location.href));
+          if (room) {
             history.replaceState(null, "", location.pathname + location.search);
           } else {
             try { room = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || "null"); } catch (e) {}
@@ -3557,6 +3573,28 @@
         closeBtn.addEventListener("click", () => syncModal.classList.remove("open"));
         syncModal.addEventListener("click", (event) => {
           if (event.target === syncModal) syncModal.classList.remove("open");
+        });
+        const inviteInput = document.getElementById("inviteLinkInput");
+        const joinButton = document.getElementById("joinRoomBtn");
+        document.getElementById("joinRoomForm").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          let url;
+          try { url = new URL(inviteInput.value.trim()); } catch (error) {}
+          const room = url && roomFromInvite(url);
+          if (!room) {
+            CloudSync.showStatus("Вставьте полную ссылку, скопированную кнопкой «Скопировать ссылку-приглашение».", true);
+            return;
+          }
+          if (CloudSync.busy || CloudSync.pending) {
+            CloudSync.showStatus("Дождитесь сохранения текущих изменений и повторите вход.", true);
+            return;
+          }
+          joinButton.disabled = true;
+          try {
+            if (await CloudSync.connect(room)) inviteInput.value = "";
+          } finally {
+            joinButton.disabled = false;
+          }
         });
         syncForm.addEventListener("submit", (event) => {
           event.preventDefault();
