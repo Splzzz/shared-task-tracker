@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R1Xf71EnpAHu9NphxaLbpVcbg4p7BzudRTE1Tt1AAtQ='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Трекер задач — Рабочее пространство</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <meta name="referrer" content="no-referrer" />
   <style>
     /* ==========================================================================
        1. DESIGN SYSTEM & CSS VARIABLES
@@ -2188,7 +2189,7 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <h2 id="syncModalTitle">Общая доска</h2>
-          <span class="modal-subtitle">Синхронизация задач в реальном времени (Supabase Realtime)</span>
+          <span class="modal-subtitle">Создайте комнату или откройте ссылку-приглашение. Доступ к задачам есть у тех, у кого есть полная ссылка.</span>
         </div>
         <button id="closeSyncModalBtn" class="btn-close-modal" type="button" aria-label="Закрыть окно">✕</button>
       </div>
@@ -2196,7 +2197,7 @@
       <form id="syncForm" class="form-grid">
         <div class="form-field">
           <label for="syncRoomInput">Название комнаты</label>
-          <input id="syncRoomInput" class="form-input" type="text" required placeholder="workspace-demo" />
+          <input id="syncRoomInput" class="form-input" type="text" required maxlength="120" placeholder="workspace-demo" />
         </div>
 
         <div id="syncStatusMsg" class="sync-status-msg"></div>
@@ -2206,23 +2207,9 @@
           <button id="forceRefreshSyncBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem;" type="button">Обновить</button>
         </div>
 
-        <details class="sync-details">
-          <summary>Параметры подключения Supabase</summary>
-          <div class="sync-details-body">
-            <div class="form-field">
-              <label for="syncUrlInput">Supabase Project URL</label>
-              <input id="syncUrlInput" class="form-input" type="url" />
-            </div>
-            <div class="form-field">
-              <label for="syncKeyInput">Supabase Publishable / Anon Key</label>
-              <input id="syncKeyInput" class="form-input" type="text" />
-            </div>
-          </div>
-        </details>
-
         <div class="modal-footer" style="justify-content: space-between;">
           <button id="disconnectSyncBtn" class="btn-secondary" type="button">Локальный режим</button>
-          <button id="connectSyncBtn" class="btn-primary" type="submit">Применить</button>
+          <button id="connectSyncBtn" class="btn-primary" type="submit">Создать комнату</button>
         </div>
       </form>
     </div>
@@ -2264,19 +2251,17 @@
       const escapeHTML = (str) => {
         const div = document.createElement('div');
         div.textContent = str;
-        return div.innerHTML;
+        return div.innerHTML.replaceAll(String.fromCharCode(34), "&quot;");
       };
 
       // ======================================================================
       // MODULE 1: STORAGE (localStorage sync with safe try/catch)
       // ======================================================================
-      const DEFAULT_SUPABASE_URL = "";
-      const DEFAULT_SUPABASE_ANON_KEY = "";
-      const DEFAULT_ROOM_ID = "";
+      const DEFAULT_SUPABASE_URL = "https://degpekpxskhebacxjpal.supabase.co";
+      const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_ECuOuApMboRNE_ldYfNBpg_W_FlO34V";
 
       const STORAGE_KEY = 'bento_task_tracker_ru_v2';
       const SYNC_STORAGE_KEY = 'bento_task_tracker_sync_v2';
-      const CLIENT_ID = `cli-${Math.random().toString(36).slice(2, 10)}`;
       const DEFAULT_TAGS = ['Личное', 'Рабочее', 'Близкие'];
 
       const PRIORITY_LABELS = {
@@ -2435,7 +2420,7 @@
 
       const Actions = {
         sync(skipCloudPush = false) {
-          Storage.save(state);
+          if (!CloudSync.connected) Storage.save(state);
           Render.all();
           if (!skipCloudPush && typeof CloudSync !== 'undefined') {
             CloudSync.schedulePush();
@@ -2645,7 +2630,7 @@
             const taskTags = Array.isArray(task.tags) ? task.tags : [];
             const taskNote = task.note ?? task.tag ?? '';
             return `
-              <article class="task-card ${isDone ? 'is-done' : ''}" data-id="${task.id}" data-theme="${task.theme}">
+              <article class="task-card ${isDone ? 'is-done' : ''}" data-id="${escapeHTML(task.id)}" data-theme="${escapeHTML(task.theme)}">
                 <div class="task-card-top">
                   <div class="task-title-wrap">
                     <div class="task-tag-row">
@@ -3008,7 +2993,7 @@
           if (!raw) return;
           if (!state.availableTags.includes(raw)) {
             state.availableTags.push(raw);
-            Storage.save(state);
+            if (!CloudSync.connected) Storage.save(state);
           }
           if (!state.modal.selectedTags.includes(raw)) {
             state.modal.selectedTags.push(raw);
@@ -3407,173 +3392,137 @@
       // MODULE 5: CLOUD SYNC (Supabase Realtime + localStorage cache)
       // ======================================================================
       const CloudSync = {
-        client: null,
-        channel: null,
-        pushTimer: null,
+        room: null,
+        revision: null,
         connected: false,
-        offlineMode: false,
-        lastReason: '',
-        peersOnline: 1,
+        busy: false,
+        pending: false,
+        conflict: false,
 
-        loadConfig() {
-          const params = new URLSearchParams(window.location.search);
-          const urlRoom = params.get('room');
-          let savedCfg = {};
+        async request(action, room, snapshot, revision) {
+          const response = await fetch(DEFAULT_SUPABASE_URL + "/rest/v1/rpc/tracker_room", {
+            method: "POST",
+            headers: { apikey: DEFAULT_SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ action, room: room.name, token: room.token,
+              snapshot, expected_revision: revision }),
+            signal: AbortSignal.timeout(10000)
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || "Ошибка сервера");
+          return data;
+        },
+
+        showStatus(message, isError = false) {
+          const element = document.getElementById("syncStatusMsg");
+          element.textContent = message;
+          element.className = "sync-status-msg visible " + (isError ? "err" : "ok");
+        },
+
+        renderConnection() {
+          const button = document.getElementById("syncBtn");
+          button.classList.toggle("connected", this.connected);
+          document.getElementById("syncBtnLabel").textContent = this.connected ? this.room.name : "Локально";
+          document.getElementById("copyInviteBtn").disabled = !this.connected;
+        },
+
+        apply(data) {
+          this.revision = data.revision;
+          state.tasks = data.payload.tasks;
+          state.availableTags = data.payload.availableTags || [...DEFAULT_TAGS];
+          Render.all();
+        },
+
+        async connect(room, create = false) {
+          if (this.busy || this.pending) return;
+          this.busy = true;
           try {
-            savedCfg = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || '{}');
-          } catch (e) {}
-          const offlineMode = Boolean(savedCfg.offlineMode) && !urlRoom;
-          return {
-            url: (savedCfg.url || DEFAULT_SUPABASE_URL).trim(),
-            key: (savedCfg.key || DEFAULT_SUPABASE_ANON_KEY).trim(),
-            room: (urlRoom || savedCfg.room || DEFAULT_ROOM_ID).trim(),
-            offlineMode
-          };
+            const snapshot = create ? { tasks: [], availableTags: [...DEFAULT_TAGS] } : undefined;
+            const data = await this.request(create ? "create" : "read", room, snapshot);
+            this.room = room;
+            this.connected = true;
+            this.conflict = false;
+            this.apply(data);
+            try { localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(room)); } catch (e) {}
+            document.getElementById("syncRoomInput").value = room.name;
+            this.showStatus("Подключено к комнате «" + room.name + "»");
+          } catch (error) {
+            this.showStatus(error.message === "Room name already in use"
+              ? "Это название уже занято. Выберите другое."
+              : "Комната недоступна. Проверьте ссылку или повторите попытку.", true);
+          } finally {
+            this.busy = false;
+            this.renderConnection();
+          }
         },
 
-        saveConfig(cfg) {
+        async tick() {
+          if (!this.connected || this.busy || this.conflict) return;
+          this.busy = true;
           try {
-            localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(cfg));
-          } catch (e) {}
-        },
-
-        updateBadge(status, label) {
-          this.connected = status === 'connected';
-          const btn = document.getElementById('syncBtn');
-          const lbl = document.getElementById('syncBtnLabel');
-          if (btn) {
-            btn.classList.toggle('connected', status === 'connected');
-            btn.classList.toggle('standby', status === 'standby');
-          }
-          if (lbl) lbl.textContent = label;
-        },
-
-        showStatus(msg, isError = false) {
-          const el = document.getElementById('syncStatusMsg');
-          if (!el) return;
-          el.textContent = msg;
-          el.className = `sync-status-msg visible ${isError ? 'err' : 'ok'}`;
-        },
-
-        async connect(cfg, isAuto = false) {
-          if (cfg.offlineMode || !cfg.url || !cfg.key || !cfg.room) {
-            this.updateBadge('local', 'Локально');
-            return false;
-          }
-          if (!window.supabase || !window.supabase.createClient) {
-            this.lastReason = 'Работаем локально (облако недоступно в офлайне или предпросмотре)';
-            this.updateBadge('standby', 'Локально');
-            if (!isAuto) this.showStatus(this.lastReason, false);
-            return false;
-          }
-          try {
-            if (this.channel && this.client) {
-              await this.client.removeChannel(this.channel);
-              this.channel = null;
-            }
-            this.lastReason = '';
-            this.client = window.supabase.createClient(cfg.url, cfg.key);
-            this.saveConfig({ ...cfg, offlineMode: false });
-
-            const { data, error } = await this.client
-              .from('shared_rooms')
-              .select('payload')
-              .eq('room_id', cfg.room)
-              .maybeSingle();
-
-            if (error) throw error;
-
-            if (data && data.payload && Array.isArray(data.payload.tasks)) {
-              state.tasks = data.payload.tasks;
-              if (Array.isArray(data.payload.availableTags) && data.payload.availableTags.length) {
-                state.availableTags = data.payload.availableTags;
+            if (this.pending) {
+              this.pending = false;
+              try {
+                const data = await this.request("save", this.room,
+                  { tasks: state.tasks, availableTags: state.availableTags }, this.revision);
+                this.revision = data.revision;
+                this.showStatus("Изменения сохранены");
+              } catch (error) {
+                this.pending = true;
+                this.conflict = error.message === "Room changed or invitation unavailable";
+                throw error;
               }
-              Actions.sync(true);
             } else {
-              await this.pushNow(cfg.room);
+              const data = await this.request("read", this.room);
+              if (!this.pending && data.revision !== this.revision) this.apply(data);
             }
-
-            this.channel = this.client
-              .channel(`room:${cfg.room}`, { config: { presence: { key: CLIENT_ID } } })
-              .on(
-                'postgres_changes',
-                { event: '*', schema: 'public', table: 'shared_rooms', filter: `room_id=eq.${cfg.room}` },
-                (change) => {
-                  const p = change.new && change.new.payload;
-                  if (!p || p.clientId === CLIENT_ID || !Array.isArray(p.tasks)) return;
-                  state.tasks = p.tasks;
-                  if (Array.isArray(p.availableTags) && p.availableTags.length) {
-                    state.availableTags = p.availableTags;
-                  }
-                  Actions.sync(true);
-                }
-              )
-              .on('presence', { event: 'sync' }, () => {
-                if (!this.channel) return;
-                const presenceState = this.channel.presenceState();
-                const count = Object.keys(presenceState).length || 1;
-                this.peersOnline = count;
-                this.updateBadge('connected', count > 1 ? `Онлайн: ${count}` : 'Общая доска');
-              })
-              .subscribe(async (status) => {
-                if (status === 'SUBSCRIBED' && this.channel) {
-                  try { await this.channel.track({ online_at: new Date().toISOString() }); } catch (e) {}
-                }
-              });
-
-            this.updateBadge('connected', this.peersOnline > 1 ? `Онлайн: ${this.peersOnline}` : 'Общая доска');
-            if (!isAuto) {
-              this.showStatus(`Подключено к комнате «${cfg.room}» (в сети: ${this.peersOnline})`, false);
-            }
-            return true;
-          } catch (err) {
-            this.lastReason = err && err.message ? err.message : 'Нет ответа от облака';
-            this.updateBadge('standby', 'Локально');
-            if (!isAuto) {
-              this.showStatus(`Облако пока недоступно (${this.lastReason}). Задачи сохраняются локально.`, false);
-            }
-            return false;
+          } catch (error) {
+            this.showStatus(this.conflict
+              ? "У комнаты уже есть новая версия. Скопируйте свои правки и нажмите «Обновить», чтобы загрузить её."
+              : "Связь с комнатой прервалась. Повторяем подключение.", true);
+          } finally {
+            this.busy = false;
           }
-        },
-
-        async disconnect() {
-          try {
-            if (this.channel && this.client) {
-              await this.client.removeChannel(this.channel);
-            }
-          } catch (e) {}
-          this.channel = null;
-          this.client = null;
-          const cfg = this.loadConfig();
-          this.saveConfig({ ...cfg, offlineMode: true });
-          this.updateBadge('local', 'Локально');
-          this.showStatus('Включён локальный режим. Задачи сохраняются только в этом браузере.', false);
         },
 
         schedulePush() {
-          if (!this.connected || !this.client) return;
-          clearTimeout(this.pushTimer);
-          this.pushTimer = setTimeout(() => {
-            const cfg = this.loadConfig();
-            if (cfg.room) this.pushNow(cfg.room);
-          }, 250);
+          if (this.connected) {
+            this.pending = true;
+            void this.tick();
+          }
         },
 
-        async pushNow(roomId) {
-          if (!this.client) return;
-          try {
-            await this.client.from('shared_rooms').upsert({
-              room_id: roomId,
-              payload: {
-                tasks: state.tasks,
-                availableTags: state.availableTags,
-                clientId: CLIENT_ID
-              },
-              updated_at: new Date().toISOString()
-            });
-          } catch (e) {
-            // Keep local cache safe
+        disconnect() {
+          if (this.busy || this.pending) {
+            this.showStatus("Сначала дождитесь сохранения или разрешите конфликт обновления.", true);
+            return;
           }
+          this.connected = false;
+          this.room = null;
+          try { localStorage.removeItem(SYNC_STORAGE_KEY); } catch (e) {}
+          const local = Storage.load();
+          state.tasks = local ? local.tasks : getDemoTasks();
+          state.availableTags = local?.availableTags || [...DEFAULT_TAGS];
+          this.renderConnection();
+          Render.all();
+          this.showStatus("Включён локальный режим.");
+        },
+
+        start() {
+          this.renderConnection();
+          const params = new URLSearchParams(location.hash.slice(1));
+          const token = params.get("invite");
+          let room;
+          if (token) {
+            room = { name: params.get("room"), token };
+            history.replaceState(null, "", location.pathname + location.search);
+          } else {
+            try { room = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || "null"); } catch (e) {}
+          }
+          if (room?.name && /^[a-f0-9]{64}$/.test(room.token)) void this.connect(room);
+          setInterval(() => { if (!document.hidden) void this.tick(); }, 2500);
+          window.addEventListener("beforeunload", (event) => {
+            if (this.connected && (this.pending || this.busy)) event.preventDefault();
+          });
         }
       };
 
@@ -3601,52 +3550,37 @@
         const closeBtn = document.getElementById('closeSyncModalBtn');
         const syncForm = document.getElementById('syncForm');
 
-        const openSync = () => {
-          const cfg = CloudSync.loadConfig();
-          document.getElementById('syncRoomInput').value = cfg.room;
-          document.getElementById('syncUrlInput').value = cfg.url;
-          document.getElementById('syncKeyInput').value = cfg.key;
-          const msgEl = document.getElementById('syncStatusMsg');
-          if (CloudSync.connected) {
-            CloudSync.showStatus(`Подключено к комнате «${cfg.room}» (в сети: ${CloudSync.peersOnline})`, false);
-          } else if (CloudSync.lastReason) {
-            CloudSync.showStatus(`Локальный режим: ${CloudSync.lastReason}`, false);
-          } else {
-            msgEl.className = 'sync-status-msg';
-          }
-          syncModal.classList.add('open');
-        };
-
-        syncBtn.addEventListener('click', openSync);
-        closeBtn.addEventListener('click', () => syncModal.classList.remove('open'));
-        syncModal.addEventListener('click', (e) => {
-          if (e.target === syncModal) syncModal.classList.remove('open');
+        syncBtn.addEventListener("click", () => {
+          document.getElementById("syncRoomInput").value = CloudSync.room?.name || "";
+          syncModal.classList.add("open");
         });
-
-        syncForm.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const cfg = {
-            room: document.getElementById('syncRoomInput').value.trim() || DEFAULT_ROOM_ID,
-            url: document.getElementById('syncUrlInput').value.trim() || DEFAULT_SUPABASE_URL,
-            key: document.getElementById('syncKeyInput').value.trim() || DEFAULT_SUPABASE_ANON_KEY,
-            offlineMode: false
-          };
-          await CloudSync.connect(cfg, false);
+        closeBtn.addEventListener("click", () => syncModal.classList.remove("open"));
+        syncModal.addEventListener("click", (event) => {
+          if (event.target === syncModal) syncModal.classList.remove("open");
         });
-
-        document.getElementById('forceRefreshSyncBtn').addEventListener('click', async () => {
-          const cfg = CloudSync.loadConfig();
-          await CloudSync.connect({ ...cfg, offlineMode: false }, false);
+        syncForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const name = document.getElementById("syncRoomInput").value.trim();
+          if (!name) return;
+          const bytes = crypto.getRandomValues(new Uint8Array(32));
+          const token = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+          void CloudSync.connect({ name, token }, true);
         });
-
-        document.getElementById('disconnectSyncBtn').addEventListener('click', () => CloudSync.disconnect());
-
-        document.getElementById('copyInviteBtn').addEventListener('click', () => {
-          const room = document.getElementById('syncRoomInput').value.trim() || DEFAULT_ROOM_ID;
-          const base = window.location.href.split('?')[0].split('#')[0];
-          const inviteUrl = `${base}?room=${encodeURIComponent(room)}`;
-          copyTextSafe(inviteUrl);
-          CloudSync.showStatus(`Ссылка для комнаты «${room}» скопирована`, false);
+        document.getElementById("forceRefreshSyncBtn").addEventListener("click", () => {
+          if (!CloudSync.room || CloudSync.busy) return;
+          if (CloudSync.pending && !CloudSync.conflict) return;
+          if (CloudSync.conflict && !confirm("Загрузить сохранённую версию комнаты без ваших несохранённых правок?")) return;
+          CloudSync.pending = false;
+          void CloudSync.connect(CloudSync.room);
+        });
+        document.getElementById("disconnectSyncBtn").addEventListener("click", () => CloudSync.disconnect());
+        document.getElementById("copyInviteBtn").addEventListener("click", async () => {
+          if (!CloudSync.connected) return;
+          const { name, token } = CloudSync.room;
+          const url = new URL(location.pathname, location.origin);
+          url.hash = new URLSearchParams({ room: name, invite: token }).toString();
+          await copyTextSafe(url.href);
+          CloudSync.showStatus("Приглашение скопировано. Отправьте его только участникам комнаты.");
         });
       }
 
@@ -3655,7 +3589,7 @@
       initMobileFloatingAddButton();
       Render.all();
       setInterval(() => Render.header(), 60000);
-      CloudSync.connect(CloudSync.loadConfig(), true);
+      CloudSync.start();
     })();
   </script>
 </body>
