@@ -1,0 +1,3664 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Трекер задач — Рабочее пространство</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* ==========================================================================
+       1. DESIGN SYSTEM & CSS VARIABLES
+       ========================================================================== */
+    :root {
+      --bg-app: #F7F7F9;
+      --bg-panel: #FFFFFF;
+      --bg-subtle: #EFEFF2;
+
+      --color-dark: #1E1E1E;
+      --color-dark-hover: #2E2E32;
+      --color-lime: #B8C968;
+      --color-lime-soft: rgba(184, 201, 104, 0.22);
+      --color-lavender: #ACA1E2;
+      --color-lavender-soft: rgba(172, 161, 226, 0.22);
+      --color-today: #E04F4A;
+
+      --text-dark: #1E1E1E;
+      --text-muted: #6E6E78;
+      --text-light: #FFFFFF;
+      --text-light-muted: rgba(255, 255, 255, 0.72);
+
+      --radius-card: 26px;
+      --radius-panel: 28px;
+      --radius-pill: 999px;
+      --radius-sm: 14px;
+
+      --shadow-soft: 0 8px 30px rgba(30, 30, 30, 0.04);
+      --shadow-hover: 0 14px 34px rgba(30, 30, 30, 0.09);
+      --shadow-modal: 0 24px 60px rgba(30, 30, 30, 0.18);
+
+      --transition-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg-app);
+      color: var(--text-dark);
+      min-height: 100vh;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    /* ==========================================================================
+       2. BENTO LAYOUT & RESPONSIVE GRID
+       ========================================================================== */
+    .app-shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 24px 28px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    /* Header */
+    .app-header {
+      background: var(--bg-panel);
+      border-radius: var(--radius-panel);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      box-shadow: var(--shadow-soft);
+      flex-wrap: wrap;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .avatar-badge {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1E1E1E 0%, #3E3E46 100%);
+      color: var(--text-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 1rem;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .avatar-dot {
+      position: absolute;
+      top: 1px;
+      right: 1px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--color-lime);
+      border: 2px solid var(--bg-panel);
+    }
+
+    .greeting-block h1 {
+      font-size: 1.18rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .greeting-block p {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      justify-content: flex-end;
+      min-width: 260px;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1;
+      max-width: 360px;
+      min-width: 180px;
+    }
+
+    .search-box svg {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 17px;
+      height: 17px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 38px 0 42px;
+      border-radius: var(--radius-pill);
+      border: 1.5px solid transparent;
+      background: var(--bg-app);
+      font-size: 0.9rem;
+      transition: all 0.2s var(--transition-smooth);
+      outline: none;
+    }
+
+    .search-input:focus {
+      background: var(--bg-panel);
+      border-color: var(--color-dark);
+      box-shadow: 0 0 0 4px rgba(30, 30, 30, 0.06);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    .search-clear.visible {
+      display: flex;
+    }
+
+    .btn-sync {
+      height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      color: var(--text-dark);
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.2s var(--transition-smooth);
+      white-space: nowrap;
+      border: 1.5px solid transparent;
+      max-width: 210px;
+    }
+
+    .btn-sync:hover {
+      background: var(--bg-subtle);
+    }
+
+    .btn-sync.connected {
+      background: var(--color-lime-soft);
+      border-color: var(--color-lime);
+    }
+
+    .btn-sync.standby {
+      background: var(--color-lavender-soft);
+      border-color: rgba(172, 161, 226, 0.45);
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #A0A0AC;
+      flex-shrink: 0;
+    }
+
+    .btn-sync.connected .sync-dot {
+      background: #5C8D24;
+    }
+
+    .btn-sync.standby .sync-dot {
+      background: var(--color-lavender);
+    }
+
+    .sync-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sync-status-msg {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 9px 13px;
+      border-radius: 14px;
+      display: none;
+    }
+
+    .sync-status-msg.visible {
+      display: block;
+    }
+
+    .sync-status-msg.ok {
+      background: var(--color-lime-soft);
+      color: var(--text-dark);
+    }
+
+    .sync-status-msg.err {
+      background: #FFF1F0;
+      color: #C92A2A;
+    }
+
+    .sync-details {
+      border-top: 1px solid var(--bg-app);
+      padding-top: 10px;
+    }
+
+    .sync-details summary {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sync-details-body {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 740px) {
+      .btn-sync {
+        height: 40px;
+        padding: 0 11px;
+        max-width: 130px;
+      }
+      .btn-sync .sync-label {
+        font-size: 0.74rem;
+      }
+    }
+
+    .btn-reset {
+      height: 44px;
+      padding: 0 18px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
+      color: var(--text-dark);
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.2s var(--transition-smooth);
+      white-space: nowrap;
+    }
+
+    .btn-reset:hover {
+      background: #E2E2E8;
+      transform: translateY(-1px);
+    }
+
+    .add-btn-slot {
+      width: 46px;
+      height: 46px;
+      flex-shrink: 0;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .add-btn-slot::before {
+      content: '';
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      background: rgba(30, 30, 30, 0.08);
+      transform: scale(0.4);
+      opacity: 0;
+      transition: transform 0.35s var(--transition-smooth), opacity 0.35s var(--transition-smooth);
+      pointer-events: none;
+    }
+
+    .add-btn-slot.is-empty::before {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    .btn-add-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--color-dark);
+      color: var(--text-light);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: transform 0.25s var(--transition-smooth),
+                  background 0.25s var(--transition-smooth),
+                  box-shadow 0.25s var(--transition-smooth);
+      box-shadow: 0 6px 18px rgba(30, 30, 30, 0.18);
+      will-change: transform, border-radius;
+    }
+
+    .btn-add-circle:hover {
+      background: var(--color-dark-hover);
+      transform: scale(1.06) rotate(90deg);
+    }
+
+    .btn-add-circle.is-floating {
+      position: fixed;
+      right: 16px;
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      width: 52px;
+      height: 52px;
+      z-index: 90;
+      box-shadow: 0 14px 32px rgba(30, 30, 30, 0.32);
+    }
+
+    .btn-add-circle.is-floating svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    /* Main Bento Grid: Left/Center Workspace + Right Analytics/Calendar */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(330px, 0.95fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .workspace-column {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .sidebar-column {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border-radius: var(--radius-panel);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    /* ==========================================================================
+       3. STATUS & PRIORITY FILTER BAR
+       ========================================================================== */
+    .filter-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 18px 22px;
+    }
+
+    .filter-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-pills {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 8px 7px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      color: var(--text-dark);
+      font-size: 0.86rem;
+      font-weight: 600;
+      transition: all 0.22s var(--transition-smooth);
+      border: 1.5px solid transparent;
+    }
+
+    .status-pill:hover {
+      background: var(--bg-subtle);
+      transform: translateY(-1px);
+    }
+
+    .status-pill .pill-count {
+      min-width: 26px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-panel);
+      color: var(--text-dark);
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.22s var(--transition-smooth);
+    }
+
+    /* Active status pill themes matching reference */
+    .status-pill.active[data-status="all"] {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+    .status-pill.active[data-status="all"] .pill-count {
+      background: rgba(255, 255, 255, 0.18);
+      color: var(--text-light);
+    }
+
+    .status-pill.active[data-status="In progress"] {
+      background: var(--color-lime-soft);
+      border-color: var(--color-lime);
+    }
+    .status-pill.active[data-status="In progress"] .pill-count {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .status-pill.active[data-status="In review"] {
+      background: var(--color-lavender-soft);
+      border-color: var(--color-lavender);
+    }
+    .status-pill.active[data-status="In review"] .pill-count {
+      background: var(--color-lavender);
+      color: var(--text-light);
+    }
+
+    .status-pill.active[data-status="Done"] {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+    .status-pill.active[data-status="Done"] .pill-count {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .priority-filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .priority-chip {
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1.5px solid var(--bg-subtle);
+      background: transparent;
+      color: var(--text-muted);
+      transition: all 0.2s var(--transition-smooth);
+    }
+
+    .priority-chip:hover {
+      border-color: var(--color-dark);
+      color: var(--text-dark);
+    }
+
+    .priority-chip.active {
+      background: var(--color-dark);
+      border-color: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .tag-filter-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 4px;
+      border-top: 1px solid var(--bg-app);
+    }
+
+    .tag-filter-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .tag-filter-chip {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 0.77rem;
+      font-weight: 600;
+      background: var(--bg-app);
+      color: var(--text-muted);
+      border: 1.5px solid transparent;
+      transition: all 0.2s var(--transition-smooth);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tag-filter-chip:hover {
+      background: var(--bg-subtle);
+      color: var(--text-dark);
+    }
+
+    .tag-filter-chip.active {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .active-date-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-app);
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .active-date-banner.visible {
+      display: flex;
+    }
+
+    .btn-clear-date {
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--color-dark);
+      color: var(--text-light);
+      font-size: 0.78rem;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+
+    .btn-clear-date:hover {
+      opacity: 0.86;
+    }
+
+    /* ==========================================================================
+       4. TASK CARDS GRID (Reference Screen 1 Styling)
+       ========================================================================== */
+    .tasks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 18px;
+    }
+
+    .task-card {
+      position: relative;
+      border-radius: var(--radius-card);
+      padding: 22px 22px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      min-height: 196px;
+      transition: transform 0.28s var(--transition-smooth),
+                  box-shadow 0.28s var(--transition-smooth),
+                  opacity 0.28s var(--transition-smooth);
+      animation: cardEnter 0.34s var(--transition-smooth) both;
+      overflow: hidden;
+    }
+
+    @keyframes cardEnter {
+      from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .task-card.removing {
+      opacity: 0;
+      transform: scale(0.92) translateY(8px);
+      pointer-events: none;
+    }
+
+    .task-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-hover);
+    }
+
+    /* Card Color Themes */
+    .task-card[data-theme="dark"] {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .task-card[data-theme="lime"] {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .task-card[data-theme="lavender"] {
+      background: var(--color-lavender);
+      color: var(--text-light);
+    }
+
+    /* Done state */
+    .task-card.is-done {
+      opacity: 0.66;
+    }
+
+    .task-card.is-done .task-title {
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+      opacity: 0.85;
+    }
+
+    .task-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .task-title-wrap {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .task-tag-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .task-status-select {
+      appearance: none;
+      -webkit-appearance: none;
+      border-radius: var(--radius-pill);
+      padding: 4px 11px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    .task-card[data-theme="dark"] .task-status-select {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--color-lime);
+    }
+
+    .task-card[data-theme="lime"] .task-status-select {
+      background: rgba(30, 30, 30, 0.12);
+      color: var(--text-dark);
+    }
+
+    .task-card[data-theme="lavender"] .task-status-select {
+      background: rgba(255, 255, 255, 0.22);
+      color: var(--text-light);
+    }
+
+    .task-status-select option {
+      background: var(--bg-panel);
+      color: var(--text-dark);
+    }
+
+    .task-tag-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      opacity: 0.82;
+    }
+
+    .task-note-pill {
+      font-size: 0.74rem;
+      font-weight: 600;
+      opacity: 0.85;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .task-card[data-theme="lime"] .task-note-pill {
+      background: rgba(30, 30, 30, 0.08);
+    }
+
+    .card-tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .card-tag-badge {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.73rem;
+      font-weight: 600;
+      transition: transform 0.18s, opacity 0.18s;
+      cursor: pointer;
+    }
+
+    .card-tag-badge:hover {
+      transform: translateY(-1px);
+      opacity: 0.9;
+    }
+
+    .task-card[data-theme="dark"] .card-tag-badge {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-light);
+    }
+
+    .task-card[data-theme="lime"] .card-tag-badge {
+      background: rgba(30, 30, 30, 0.1);
+      color: var(--text-dark);
+    }
+
+    .task-card[data-theme="lavender"] .card-tag-badge {
+      background: rgba(255, 255, 255, 0.22);
+      color: var(--text-light);
+    }
+
+    .task-title {
+      font-size: 1.12rem;
+      font-weight: 700;
+      line-height: 1.32;
+      letter-spacing: -0.015em;
+      word-break: break-word;
+      transition: opacity 0.2s;
+    }
+
+    .task-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Circular diagonal arrow button from reference */
+    .btn-card-arrow {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--bg-panel);
+      color: var(--text-dark);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.22s var(--transition-smooth), background 0.2s;
+      flex-shrink: 0;
+    }
+
+    .btn-card-arrow:hover {
+      transform: scale(1.08) translate(1px, -1px);
+    }
+
+    .btn-card-delete {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.45;
+      transition: all 0.2s var(--transition-smooth);
+    }
+
+    .task-card:hover .btn-card-delete,
+    .btn-card-delete:focus-visible {
+      opacity: 1;
+    }
+
+    .task-card[data-theme="dark"] .btn-card-delete,
+    .task-card[data-theme="lavender"] .btn-card-delete {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--text-light);
+    }
+
+    .task-card[data-theme="lime"] .btn-card-delete {
+      background: rgba(30, 30, 30, 0.1);
+      color: var(--text-dark);
+    }
+
+    .btn-card-delete:hover {
+      background: #E5484D !important;
+      color: #FFFFFF !important;
+      transform: scale(1.08);
+    }
+
+    .task-card-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .task-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Checkbox / Complete button */
+    .btn-complete {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.8px solid currentColor;
+      transition: all 0.22s var(--transition-smooth);
+      flex-shrink: 0;
+    }
+
+    .task-card[data-theme="dark"] .btn-complete {
+      border-color: rgba(255, 255, 255, 0.45);
+    }
+    .task-card[data-theme="lime"] .btn-complete {
+      border-color: rgba(30, 30, 30, 0.45);
+    }
+    .task-card[data-theme="lavender"] .btn-complete {
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .task-card.is-done .btn-complete {
+      background: var(--color-lime);
+      border-color: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .task-card[data-theme="lime"].is-done .btn-complete {
+      background: var(--color-dark);
+      border-color: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .task-time {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      opacity: 0.88;
+    }
+
+    .task-date-tag {
+      font-size: 0.74rem;
+      opacity: 0.72;
+      font-weight: 500;
+    }
+
+    /* Priority Badge in thin outline from reference */
+    .priority-badge {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid currentColor;
+      white-space: nowrap;
+    }
+
+    .task-card[data-theme="dark"] .priority-badge,
+    .task-card[data-theme="lavender"] .priority-badge {
+      border-color: rgba(255, 255, 255, 0.42);
+      color: var(--text-light);
+    }
+
+    .task-card[data-theme="lime"] .priority-badge {
+      border-color: rgba(30, 30, 30, 0.35);
+      color: var(--text-dark);
+    }
+
+    /* Empty State */
+    .empty-state {
+      grid-column: 1 / -1;
+      background: var(--bg-panel);
+      border-radius: var(--radius-panel);
+      padding: 48px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .empty-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+    }
+
+    .empty-state h3 {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .empty-state p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      max-width: 340px;
+    }
+
+    /* ==========================================================================
+       5. RIGHT COLUMN: TASK SCHEDULE (MINI CALENDAR) & MANAGE YOUR TASK
+       ========================================================================== */
+    .widget-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .widget-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .cleanup-wrap {
+      position: relative;
+    }
+
+    .btn-cleanup {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s var(--transition-smooth);
+      white-space: nowrap;
+    }
+
+    .btn-cleanup:hover {
+      background: var(--bg-subtle);
+      color: var(--text-dark);
+    }
+
+    .btn-cleanup.has-done {
+      color: var(--text-dark);
+    }
+
+    .cleanup-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 224px;
+      background: var(--bg-panel);
+      border-radius: 18px;
+      padding: 6px;
+      box-shadow: var(--shadow-modal);
+      border: 1px solid var(--bg-subtle);
+      z-index: 60;
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+      pointer-events: none;
+      transition: all 0.2s var(--transition-smooth);
+    }
+
+    .cleanup-menu.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .cleanup-option {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 0.81rem;
+      font-weight: 600;
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.16s;
+    }
+
+    .cleanup-option:hover {
+      background: var(--bg-app);
+    }
+
+    .cleanup-option.danger {
+      color: #D13B3B;
+    }
+
+    .cleanup-option.confirming {
+      background: #FFF1F0;
+      color: #C92A2A;
+    }
+
+    .cleanup-option.confirming .cleanup-option-count {
+      background: #E04F4A;
+      color: #FFFFFF;
+    }
+
+    .cleanup-option-count {
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--bg-app);
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+    }
+
+    .calendar-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-app);
+      padding: 4px 6px;
+      border-radius: var(--radius-pill);
+    }
+
+    .cal-nav-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+
+    .cal-nav-btn:hover {
+      background: var(--bg-panel);
+    }
+
+    .cal-month-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 0 6px;
+      min-width: 112px;
+      text-align: center;
+    }
+
+    .calendar-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .calendar-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+    }
+
+    .cal-day {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: var(--bg-app);
+      color: var(--text-dark);
+      position: relative;
+      transition: all 0.2s var(--transition-smooth);
+    }
+
+    .cal-day.empty {
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .cal-day:not(.empty):hover {
+      transform: scale(1.08);
+      background: #E3E3EA;
+    }
+
+    /* Colored circles matching Screen 2 */
+    .cal-day.has-dark {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .cal-day.has-lime {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .cal-day.has-lavender {
+      background: var(--color-lavender);
+      color: var(--text-light);
+    }
+
+    .cal-day.has-multi {
+      padding: 3.5px;
+      background: var(--bg-app);
+    }
+
+    .cal-day-inner {
+      width: 100%;
+      height: 100%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--bg-panel);
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+    }
+
+    .cal-day.is-today {
+      box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--color-today);
+      font-weight: 700;
+      z-index: 1;
+    }
+
+    .cal-day.is-selected {
+      outline: 2.5px solid var(--color-dark);
+      outline-offset: 2px;
+      transform: scale(1.06);
+      z-index: 2;
+    }
+
+    .cal-day.is-today.is-selected {
+      outline-offset: 5px;
+    }
+
+
+    /* Manage your task widget */
+    .analytics-pills {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .mini-stat-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px 8px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .mini-stat-pill.lavender {
+      background: var(--color-lavender-soft);
+      border: 1.5px solid var(--color-lavender);
+      color: var(--text-dark);
+    }
+
+    .mini-stat-pill.neutral {
+      background: var(--bg-app);
+      color: var(--text-dark);
+    }
+
+    .mini-stat-pill.dark {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .mini-stat-pill.lime {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    .mini-stat-num {
+      min-width: 24px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 50%;
+      background: var(--bg-panel);
+      color: var(--text-dark);
+      font-size: 0.76rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Work in Progress bar with diagonal stripes */
+    .wip-section {
+      margin-bottom: 18px;
+    }
+
+    .wip-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: var(--text-muted);
+    }
+
+    .wip-track {
+      position: relative;
+      height: 32px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-subtle);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 7px,
+        rgba(255, 255, 255, 0.55) 7px,
+        rgba(255, 255, 255, 0.55) 14px
+      );
+      overflow: hidden;
+      padding: 3px;
+    }
+
+    .wip-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background-color: var(--color-lime);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 7px,
+        rgba(255, 255, 255, 0.25) 7px,
+        rgba(255, 255, 255, 0.25) 14px
+      );
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-dark);
+      white-space: nowrap;
+      transition: width 0.5s var(--transition-smooth);
+      min-width: 48px;
+    }
+
+    /* Period Tabs (Day / Week / Month) */
+    .period-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .period-tab {
+      flex: 1;
+      padding: 7px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: all 0.2s var(--transition-smooth);
+      text-align: center;
+    }
+
+    .period-tab.active {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+
+    /* Stacked Weekly Bar Chart (Screen 3) */
+    .bar-chart {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 10px;
+      align-items: end;
+      padding-top: 6px;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+
+    .bar-track {
+      width: 100%;
+      max-width: 36px;
+      height: 138px;
+      border-radius: 16px;
+      background: var(--bg-app);
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 3px;
+      padding: 3px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s var(--transition-smooth);
+    }
+
+    .bar-track:hover {
+      transform: translateY(-2px);
+    }
+
+    .bar-seg {
+      width: 100%;
+      border-radius: 10px;
+      transition: height 0.45s var(--transition-smooth);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 5px,
+        rgba(255, 255, 255, 0.14) 5px,
+        rgba(255, 255, 255, 0.14) 10px
+      );
+    }
+
+    .bar-seg.dark { background-color: var(--color-dark); }
+    .bar-seg.lavender { background-color: var(--color-lavender); }
+    .bar-seg.lime { background-color: var(--color-lime); }
+
+    .bar-day-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .bar-day-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .bar-col.is-today .bar-day-num {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+
+    .bar-tooltip {
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%) scale(0.95);
+      background: var(--color-dark);
+      color: var(--text-light);
+      padding: 5px 9px;
+      border-radius: 10px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.18s;
+      z-index: 10;
+    }
+
+    .bar-col:hover .bar-tooltip {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    /* ==========================================================================
+       6. MODAL (CREATE & EDIT TASK) + TOAST
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 30, 30, 0.42);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s var(--transition-smooth);
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-panel);
+      border-radius: 30px;
+      padding: 28px 28px 24px;
+      box-shadow: var(--shadow-modal);
+      transform: translateY(16px) scale(0.97);
+      transition: transform 0.28s var(--transition-smooth);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .modal-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .modal-header h2 {
+      font-size: 1.32rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+
+    .modal-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .modal-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kbd-pill {
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid var(--bg-subtle);
+    }
+
+    .btn-close-modal {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--bg-app);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    .btn-close-modal:hover {
+      background: var(--bg-subtle);
+      transform: rotate(90deg);
+    }
+
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .form-field label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+
+    .form-input {
+      height: 46px;
+      padding: 0 16px;
+      border-radius: 16px;
+      border: 1.5px solid #EAEAEF;
+      background: var(--bg-app);
+      font-size: 0.9rem;
+      font-weight: 500;
+      outline: none;
+      transition: all 0.2s var(--transition-smooth);
+    }
+
+    .form-input-title {
+      height: 50px;
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .form-input:focus {
+      background: var(--bg-panel);
+      border-color: var(--color-dark);
+      box-shadow: 0 0 0 4px rgba(30, 30, 30, 0.06);
+    }
+
+    /* Segmented pill controls for Priority & Status */
+    .segmented-group {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-app);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      border: 1px solid #EAEAEF;
+    }
+
+    .seg-btn {
+      flex: 1;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: all 0.2s var(--transition-smooth);
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-dark);
+    }
+
+    .seg-btn.active {
+      background: var(--color-dark);
+      color: var(--text-light);
+      box-shadow: 0 2px 8px rgba(30, 30, 30, 0.14);
+    }
+
+    /* Interactive Tag Selector in Modal */
+    .modal-tags-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: var(--bg-app);
+      border: 1.5px solid #EAEAEF;
+    }
+
+    .modal-tag-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .modal-tag-chip {
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-panel);
+      color: var(--text-dark);
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1.5px solid #E4E4EC;
+      transition: all 0.18s var(--transition-smooth);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .modal-tag-chip:hover {
+      border-color: var(--color-dark);
+    }
+
+    .modal-tag-chip.selected {
+      background: var(--color-dark);
+      color: var(--text-light);
+      border-color: var(--color-dark);
+    }
+
+    .custom-tag-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .custom-tag-input {
+      flex: 1;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      border: 1.5px solid #E4E4EC;
+      background: var(--bg-panel);
+      font-size: 0.82rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .custom-tag-input:focus {
+      border-color: var(--color-dark);
+    }
+
+    .btn-add-tag {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: var(--radius-pill);
+      background: var(--color-lime);
+      color: var(--text-dark);
+      font-size: 0.8rem;
+      font-weight: 700;
+      transition: transform 0.18s;
+      white-space: nowrap;
+    }
+
+    .btn-add-tag:hover {
+      transform: scale(1.03);
+    }
+
+    .theme-picker {
+      display: flex;
+      gap: 10px;
+    }
+
+    .theme-option {
+      flex: 1;
+      height: 44px;
+      border-radius: var(--radius-pill);
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s var(--transition-smooth);
+      opacity: 0.82;
+    }
+
+    .theme-option:hover {
+      opacity: 1;
+      transform: translateY(-1px);
+    }
+
+    .theme-option[data-theme="dark"] {
+      background: var(--color-dark);
+      color: var(--text-light);
+    }
+    .theme-option[data-theme="lime"] {
+      background: var(--color-lime);
+      color: var(--text-dark);
+    }
+    .theme-option[data-theme="lavender"] {
+      background: var(--color-lavender);
+      color: var(--text-light);
+    }
+
+    .theme-option.selected {
+      opacity: 1;
+      box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--color-dark);
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--bg-app);
+    }
+
+    .btn-secondary {
+      height: 44px;
+      padding: 0 20px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-app);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .btn-primary {
+      height: 44px;
+      padding: 0 24px;
+      border-radius: var(--radius-pill);
+      background: var(--color-dark);
+      color: var(--text-light);
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: transform 0.2s;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Undo Toast */
+    .toast {
+      position: fixed;
+      bottom: 26px;
+      left: 50%;
+      max-width: calc(100vw - 24px);
+      transform: translateX(-50%) translateY(90px);
+      background: var(--color-dark);
+      color: var(--text-light);
+      padding: 12px 18px 12px 22px;
+      border-radius: var(--radius-pill);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-modal);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s var(--transition-smooth);
+    }
+
+    .toast.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .btn-undo {
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--color-lime);
+      color: var(--text-dark);
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       7. RESPONSIVE BREAKPOINTS
+       ========================================================================== */
+    @media (max-width: 1080px) {
+      .bento-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .sidebar-column {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 20px;
+      }
+    }
+
+    @media (max-width: 740px) {
+      .app-shell {
+        padding: 12px 12px calc(96px + env(safe-area-inset-bottom, 0px));
+        gap: 14px;
+      }
+      .app-header {
+        padding: 14px 16px;
+        gap: 12px;
+        border-radius: 22px;
+      }
+      .avatar-badge {
+        width: 40px;
+        height: 40px;
+        font-size: 0.9rem;
+      }
+      .greeting-block h1 {
+        font-size: 1.05rem;
+      }
+      .greeting-block p {
+        font-size: 0.78rem;
+      }
+      .search-input {
+        height: 40px;
+        font-size: 0.85rem;
+      }
+      .btn-reset {
+        height: 40px;
+        padding: 0 12px;
+      }
+      .add-btn-slot,
+      .btn-add-circle {
+        width: 40px;
+        height: 40px;
+      }
+      .panel {
+        padding: 16px;
+        border-radius: 22px;
+      }
+      .filter-panel {
+        padding: 12px 14px;
+        gap: 8px;
+      }
+      .filter-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .status-pills,
+      .priority-filter-group,
+      .tag-filter-row {
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .tag-filter-row {
+        padding-top: 6px;
+      }
+      .tag-filter-label {
+        font-size: 0.72rem;
+      }
+      .status-pill {
+        padding: 4px 5px 4px 10px;
+        font-size: 0.75rem;
+        gap: 6px;
+      }
+      .status-pill .pill-count {
+        min-width: 20px;
+        height: 20px;
+        font-size: 0.7rem;
+      }
+      .priority-chip,
+      .tag-filter-chip {
+        padding: 4px 10px;
+        font-size: 0.72rem;
+      }
+      .sidebar-column {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .header-actions {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .search-box {
+        max-width: none;
+        min-width: 0;
+      }
+      .btn-reset span {
+        display: none;
+      }
+      .form-row-2 {
+        grid-template-columns: 1fr;
+      }
+      .tasks-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="avatar-badge" aria-hidden="true">
+          <span>TT</span>
+          <span class="avatar-dot"></span>
+        </div>
+        <div class="greeting-block">
+          <h1 id="greetingTitle">Добро пожаловать</h1>
+          <p id="greetingDate">Загрузка даты...</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="searchInput" class="search-input" type="text" placeholder="Поиск задач, тегов..." aria-label="Поиск задач" />
+          <button id="searchClearBtn" class="search-clear" type="button" aria-label="Очистить поиск">✕</button>
+        </div>
+
+        <button id="syncBtn" class="btn-sync" type="button" title="Общая комната синхронизации">
+          <span class="sync-dot"></span>
+          <span id="syncBtnLabel" class="sync-label">Подключение…</span>
+        </button>
+
+        <button id="resetDemoBtn" class="btn-reset" type="button" title="Восстановить демонстрационные задачи">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+          </svg>
+          <span>Сброс демо</span>
+        </button>
+
+        <div id="addBtnSlot" class="add-btn-slot">
+          <button id="openCreateModalBtn" class="btn-add-circle" type="button" title="Создать задачу (Enter)" aria-label="Создать задачу (Enter)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN BENTO GRID -->
+    <main class="bento-grid">
+      <!-- LEFT/CENTER: FILTERS & TASK CARDS -->
+      <section class="workspace-column" aria-label="Рабочая область задач">
+        <div class="panel filter-panel">
+          <div class="filter-row">
+            <div id="statusPills" class="status-pills" role="tablist" aria-label="Фильтр по статусу">
+              <!-- Rendered dynamically -->
+            </div>
+
+            <div id="priorityChips" class="priority-filter-group" aria-label="Фильтр по приоритету">
+              <button class="priority-chip active" data-priority="all" type="button">Все приоритеты</button>
+              <button class="priority-chip" data-priority="High Priority" type="button">Высокий</button>
+              <button class="priority-chip" data-priority="Medium" type="button">Средний</button>
+              <button class="priority-chip" data-priority="Low" type="button">Низкий</button>
+            </div>
+          </div>
+
+          <div id="tagFilterRow" class="tag-filter-row" aria-label="Фильтр по тегам">
+            <!-- Rendered dynamically -->
+          </div>
+
+          <div id="activeDateBanner" class="active-date-banner">
+            <span id="activeDateText">Показаны задачи за выбранный день</span>
+            <button id="clearDateFilterBtn" class="btn-clear-date" type="button">Показать все дни</button>
+          </div>
+        </div>
+
+        <div id="tasksGrid" class="tasks-grid">
+          <!-- Task cards rendered dynamically -->
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: CALENDAR & ANALYTICS -->
+      <aside class="sidebar-column" aria-label="Календарь и аналитика">
+        <!-- Widget 1: Task schedule -->
+        <section class="panel">
+          <div class="widget-header">
+            <h2 class="widget-title">Расписание задач</h2>
+            <div class="calendar-nav">
+              <button id="prevMonthBtn" class="cal-nav-btn" type="button" aria-label="Предыдущий месяц">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+              </button>
+              <span id="calMonthLabel" class="cal-month-label"></span>
+              <button id="nextMonthBtn" class="cal-nav-btn" type="button" aria-label="Следующий месяц">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="calendar-weekdays">
+            <span>Вс</span><span>Пн</span><span>Вт</span><span>Ср</span><span>Чт</span><span>Пт</span><span>Сб</span>
+          </div>
+          <div id="calendarDays" class="calendar-days">
+            <!-- Calendar days rendered dynamically -->
+          </div>
+        </section>
+
+        <!-- Widget 2: Manage your task -->
+        <section class="panel">
+          <div class="widget-header">
+            <h2 class="widget-title">Управление задачами</h2>
+            <div class="cleanup-wrap">
+              <button id="cleanupToggleBtn" class="btn-cleanup" type="button" aria-haspopup="true" aria-expanded="false" title="Убрать выполненные задачи">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                </svg>
+                <span>Убрать готовые</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </button>
+              <div id="cleanupMenu" class="cleanup-menu" role="menu">
+                <!-- Rendered dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <div id="analyticsPills" class="analytics-pills">
+            <!-- Mini stat pills rendered dynamically -->
+          </div>
+
+          <div class="wip-section">
+            <div class="wip-header">
+              <span>Прогресс выполнения</span>
+              <span id="wipPercentLabel">0%</span>
+            </div>
+            <div class="wip-track">
+              <div id="wipFill" class="wip-fill" style="width: 24%;">0%</div>
+            </div>
+          </div>
+
+          <div class="period-tabs" role="tablist" aria-label="Период статистики">
+            <button class="period-tab" data-period="day" type="button">День</button>
+            <button class="period-tab active" data-period="week" type="button">Неделя</button>
+            <button class="period-tab" data-period="month" type="button">Месяц</button>
+          </div>
+
+          <div id="barChart" class="bar-chart" aria-label="График продуктивности по дням недели">
+            <!-- Stacked bar chart rendered dynamically -->
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- CREATE / EDIT TASK MODAL -->
+  <div id="taskModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2 id="modalTitle">Новая задача</h2>
+          <span class="modal-subtitle">Заполните детали карточки и выберите теги</span>
+        </div>
+        <div class="modal-header-right">
+          <span class="kbd-pill">Esc</span>
+          <button id="closeModalBtn" class="btn-close-modal" type="button" aria-label="Закрыть окно">✕</button>
+        </div>
+      </div>
+
+      <form id="taskForm" class="form-grid">
+        <input id="taskIdInput" type="hidden" />
+
+        <div class="form-field">
+          <label for="taskTitleInput">Название задачи</label>
+          <input id="taskTitleInput" class="form-input form-input-title" type="text" required maxlength="100" placeholder="Например: Разработка дизайна дашборда" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="taskDateInput">Дата</label>
+            <input id="taskDateInput" class="form-input" type="date" required />
+          </div>
+          <div class="form-field">
+            <label for="taskTimeInput">Время / дедлайн</label>
+            <input id="taskTimeInput" class="form-input" type="text" required placeholder="10:00 - 18:30" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label>Приоритет</label>
+            <div id="modalPriorityGroup" class="segmented-group" role="group" aria-label="Выбор приоритета">
+              <button class="seg-btn active" data-priority="High Priority" type="button">Высокий</button>
+              <button class="seg-btn" data-priority="Medium" type="button">Средний</button>
+              <button class="seg-btn" data-priority="Low" type="button">Низкий</button>
+            </div>
+          </div>
+          <div class="form-field">
+            <label>Статус</label>
+            <div id="modalStatusGroup" class="segmented-group" role="group" aria-label="Выбор статуса">
+              <button class="seg-btn active" data-status="In progress" type="button">В работе</button>
+              <button class="seg-btn" data-status="In review" type="button">Проверка</button>
+              <button class="seg-btn" data-status="Done" type="button">Готово</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Теги</label>
+          <div class="modal-tags-wrap">
+            <div id="modalTagChips" class="modal-tag-chips">
+              <!-- Rendered dynamically -->
+            </div>
+            <div class="custom-tag-row">
+              <input id="customTagInput" class="custom-tag-input" type="text" maxlength="20" placeholder="Свой тег (например: Учёба, Спорт)..." />
+              <button id="addCustomTagBtn" class="btn-add-tag" type="button">+ Добавить</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="taskNoteInput">Заметка</label>
+          <input id="taskNoteInput" class="form-input" type="text" maxlength="80" placeholder="Например: 6 проверок, уточнить детали" />
+        </div>
+
+        <div class="form-field">
+          <label>Цветовая тема карточки</label>
+          <div id="themePicker" class="theme-picker">
+            <button class="theme-option selected" data-theme="dark" type="button">Тёмная</button>
+            <button class="theme-option" data-theme="lime" type="button">Лайм</button>
+            <button class="theme-option" data-theme="lavender" type="button">Лаванда</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelModalBtn" class="btn-secondary" type="button">Отмена</button>
+          <button id="saveTaskBtn" class="btn-primary" type="submit">Сохранить задачу</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CLOUD SYNC MODAL -->
+  <div id="syncModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="syncModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2 id="syncModalTitle">Общая комната</h2>
+          <span class="modal-subtitle">Задачи синхронизируются в реальном времени через Supabase</span>
+        </div>
+        <button id="closeSyncModalBtn" class="btn-close-modal" type="button" aria-label="Закрыть окно">✕</button>
+      </div>
+
+      <form id="syncForm" class="form-grid">
+        <div class="form-field">
+          <label for="syncRoomInput">Название комнаты</label>
+          <input id="syncRoomInput" class="form-input" type="text" required placeholder="Пупсичная комната" />
+        </div>
+
+        <div id="syncStatusMsg" class="sync-status-msg"></div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="copyInviteBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem; flex:1;" type="button">Скопировать ссылку для партнёра</button>
+          <button id="forceRefreshSyncBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem;" type="button">Обновить</button>
+        </div>
+
+        <details class="sync-details">
+          <summary>Параметры подключения Supabase</summary>
+          <div class="sync-details-body">
+            <div class="form-field">
+              <label for="syncUrlInput">Supabase Project URL</label>
+              <input id="syncUrlInput" class="form-input" type="url" />
+            </div>
+            <div class="form-field">
+              <label for="syncKeyInput">Supabase Publishable / Anon Key</label>
+              <input id="syncKeyInput" class="form-input" type="text" />
+            </div>
+          </div>
+        </details>
+
+        <div class="modal-footer" style="justify-content: space-between;">
+          <button id="disconnectSyncBtn" class="btn-secondary" type="button">Локальный режим</button>
+          <button id="connectSyncBtn" class="btn-primary" type="submit">Применить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- UNDO DELETE TOAST -->
+  <div id="undoToast" class="toast" role="status" aria-live="polite">
+    <span id="toastMessage">Задача удалена</span>
+    <button id="undoDeleteBtn" class="btn-undo" type="button">Вернуть</button>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ======================================================================
+      // HELPER: DATE FORMATTING
+      // ======================================================================
+      const toISODate = (date) => {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      };
+
+      const addDays = (base, offset) => {
+        const d = new Date(base);
+        d.setDate(d.getDate() + offset);
+        return toISODate(d);
+      };
+
+      const formatShortDate = (iso) => {
+        if (!iso) return '';
+        const [y, m, d] = iso.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+      };
+
+      const escapeHTML = (str) => {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      };
+
+      // ======================================================================
+      // MODULE 1: STORAGE (localStorage sync with safe try/catch)
+      // ======================================================================
+      const DEFAULT_SUPABASE_URL = "";
+      const DEFAULT_SUPABASE_ANON_KEY = "";
+      const DEFAULT_ROOM_ID = "";
+
+      const STORAGE_KEY = 'bento_task_tracker_ru_v2';
+      const SYNC_STORAGE_KEY = 'bento_task_tracker_sync_v2';
+      const CLIENT_ID = `cli-${Math.random().toString(36).slice(2, 10)}`;
+      const DEFAULT_TAGS = ['Личное', 'Рабочее', 'Близкие'];
+
+      const PRIORITY_LABELS = {
+        'High Priority': 'Высокий',
+        'Medium': 'Средний',
+        'Low': 'Низкий'
+      };
+
+      const getDemoTasks = () => {
+        const today = new Date();
+        return [
+          {
+            id: 'demo-1',
+            title: 'Процесс регистрации пользователя в веб-приложении',
+            time: '10:00 - 18:30',
+            date: toISODate(today),
+            priority: 'High Priority',
+            theme: 'dark',
+            status: 'In review',
+            tags: ['Рабочее'],
+            note: '6 проверок'
+          },
+          {
+            id: 'demo-2',
+            title: 'Пользовательский сценарий админ-панели',
+            time: '10:00 - 18:30',
+            date: addDays(today, 1),
+            priority: 'High Priority',
+            theme: 'lime',
+            status: 'In progress',
+            tags: ['Рабочее'],
+            note: '8 проверок'
+          },
+          {
+            id: 'demo-3',
+            title: 'Подготовить подарок и встречу на выходные',
+            time: '11:00 - 16:00',
+            date: addDays(today, 2),
+            priority: 'Medium',
+            theme: 'lavender',
+            status: 'In review',
+            tags: ['Личное', 'Близкие'],
+            note: '1 заметка'
+          },
+          {
+            id: 'demo-4',
+            title: 'Интеграция API и чек-лист QA',
+            time: '09:00 - 13:30',
+            date: addDays(today, -1),
+            priority: 'Low',
+            theme: 'lime',
+            status: 'Done',
+            tags: ['Рабочее'],
+            note: 'Готово к релизу'
+          }
+        ];
+      };
+
+      const Storage = {
+        load() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed.tasks)) return null;
+            return parsed;
+          } catch (e) {
+            return null;
+          }
+        },
+        save(stateToSave) {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              tasks: stateToSave.tasks,
+              availableTags: stateToSave.availableTags,
+              filters: stateToSave.filters,
+              chartPeriod: stateToSave.chartPeriod
+            }));
+          } catch (e) {
+            // Safe fallback if storage is restricted
+          }
+        }
+      };
+
+      // ======================================================================
+      // MODULE 2: STATE MANAGEMENT
+      // ======================================================================
+      const now = new Date();
+      const saved = Storage.load();
+
+      const state = {
+        tasks: saved && saved.tasks.length ? saved.tasks : (saved ? [] : getDemoTasks()),
+        availableTags: Array.isArray(saved?.availableTags) && saved.availableTags.length
+          ? saved.availableTags
+          : [...DEFAULT_TAGS],
+        filters: {
+          status: saved?.filters?.status || 'all',
+          priority: saved?.filters?.priority || 'all',
+          tag: saved?.filters?.tag || 'all',
+          search: saved?.filters?.search || '',
+          selectedDate: saved?.filters?.selectedDate || null
+        },
+        calendarView: {
+          year: now.getFullYear(),
+          month: now.getMonth()
+        },
+        chartPeriod: saved?.chartPeriod || 'week',
+        modal: {
+          theme: 'dark',
+          priority: 'High Priority',
+          status: 'In progress',
+          selectedTags: []
+        },
+        lastDeleted: null,
+        toastTimer: null
+      };
+
+      // Ensure first-ever load saves demo tasks immediately
+      if (!saved) {
+        Storage.save(state);
+      }
+
+      const Selectors = {
+        getAllKnownTags() {
+          const set = new Set([...DEFAULT_TAGS, ...state.availableTags]);
+          state.tasks.forEach(t => {
+            if (Array.isArray(t.tags)) t.tags.forEach(tg => set.add(tg));
+          });
+          return Array.from(set);
+        },
+        getFilteredTasks() {
+          const q = state.filters.search.trim().toLowerCase();
+          return state.tasks.filter((task) => {
+            const taskTags = Array.isArray(task.tags) ? task.tags : [];
+            const taskNote = task.note ?? task.tag ?? '';
+            if (state.filters.status !== 'all' && task.status !== state.filters.status) return false;
+            if (state.filters.priority !== 'all' && task.priority !== state.filters.priority) return false;
+            if (state.filters.tag !== 'all' && !taskTags.includes(state.filters.tag)) return false;
+            if (state.filters.selectedDate && task.date !== state.filters.selectedDate) return false;
+            if (q) {
+              const hay = `${task.title} ${taskNote} ${taskTags.join(' ')} ${task.priority} ${task.status}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          });
+        },
+        getCounts() {
+          return {
+            all: state.tasks.length,
+            'In progress': state.tasks.filter(t => t.status === 'In progress').length,
+            'In review': state.tasks.filter(t => t.status === 'In review').length,
+            'Done': state.tasks.filter(t => t.status === 'Done').length
+          };
+        }
+      };
+
+      const Actions = {
+        sync(skipCloudPush = false) {
+          Storage.save(state);
+          Render.all();
+          if (!skipCloudPush && typeof CloudSync !== 'undefined') {
+            CloudSync.schedulePush();
+          }
+        },
+        addTask(payload) {
+          state.tasks.unshift({
+            id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            ...payload
+          });
+          this.sync();
+        },
+        updateTask(id, payload) {
+          const idx = state.tasks.findIndex(t => t.id === id);
+          if (idx === -1) return;
+          state.tasks[idx] = { ...state.tasks[idx], ...payload };
+          this.sync();
+        },
+        toggleDone(id) {
+          const task = state.tasks.find(t => t.id === id);
+          if (!task) return;
+          if (task.status === 'Done') {
+            task.status = task.prevStatus || 'In progress';
+          } else {
+            task.prevStatus = task.status;
+            task.status = 'Done';
+          }
+          this.sync();
+        },
+        changeStatus(id, newStatus) {
+          const task = state.tasks.find(t => t.id === id);
+          if (!task) return;
+          if (newStatus === 'Done' && task.status !== 'Done') {
+            task.prevStatus = task.status;
+          }
+          task.status = newStatus;
+          this.sync();
+        },
+        getDoneScopeMatcher(scope) {
+          const baseISO = state.filters.selectedDate || toISODate(new Date());
+          if (scope === 'day') {
+            return (t) => t.status === 'Done' && t.date === baseISO;
+          }
+          if (scope === 'week') {
+            const [y, m, d] = baseISO.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            const ws = new Date(dt);
+            ws.setDate(dt.getDate() - dt.getDay());
+            const we = new Date(ws);
+            we.setDate(ws.getDate() + 6);
+            const startISO = toISODate(ws);
+            const endISO = toISODate(we);
+            return (t) => t.status === 'Done' && t.date >= startISO && t.date <= endISO;
+          }
+          if (scope === 'month') {
+            const ym = `${state.calendarView.year}-${String(state.calendarView.month + 1).padStart(2, '0')}`;
+            return (t) => t.status === 'Done' && t.date && t.date.startsWith(ym);
+          }
+          return (t) => t.status === 'Done';
+        },
+        clearDone(scope) {
+          const matches = this.getDoneScopeMatcher(scope);
+          const removedBatch = [];
+          const kept = [];
+          state.tasks.forEach((t, idx) => {
+            if (matches(t)) {
+              removedBatch.push({ task: t, index: idx });
+            } else {
+              kept.push(t);
+            }
+          });
+          if (!removedBatch.length) {
+            Render.showUndoToast('Нет готовых задач за выбранный период', false);
+            return;
+          }
+          state.tasks = kept;
+          state.lastDeleted = removedBatch;
+          this.sync();
+          Render.showUndoToast(`Убрано готовых задач: ${removedBatch.length}`, true);
+        },
+        deleteTask(id) {
+          const idx = state.tasks.findIndex(t => t.id === id);
+          if (idx === -1) return;
+          const [removed] = state.tasks.splice(idx, 1);
+          state.lastDeleted = [{ task: removed, index: idx }];
+          this.sync();
+          Render.showUndoToast(`Задача «${removed.title.slice(0, 26)}${removed.title.length > 26 ? '…' : ''}» удалена`, true);
+        },
+        undoDelete() {
+          if (!state.lastDeleted || !state.lastDeleted.length) return;
+          state.lastDeleted.forEach(({ task, index }) => {
+            state.tasks.splice(Math.min(index, state.tasks.length), 0, task);
+          });
+          state.lastDeleted = null;
+          Render.hideUndoToast();
+          this.sync();
+        },
+        resetDemo() {
+          state.tasks = getDemoTasks();
+          state.availableTags = [...DEFAULT_TAGS];
+          state.filters = { status: 'all', priority: 'all', tag: 'all', search: '', selectedDate: null };
+          state.calendarView = { year: now.getFullYear(), month: now.getMonth() };
+          const searchInput = document.getElementById('searchInput');
+          if (searchInput) searchInput.value = '';
+          this.sync();
+        }
+      };
+
+      // ======================================================================
+      // MODULE 3: RENDER
+      // ======================================================================
+      const Render = {
+        all() {
+          this.header();
+          this.filters();
+          this.tasks();
+          this.calendar();
+          this.analytics();
+        },
+
+        header() {
+          const hour = new Date().getHours();
+          let greeting = 'Добрый вечер';
+          if (hour >= 23 || hour < 5) {
+            greeting = 'Доброй ночи';
+          } else if (hour >= 5 && hour < 12) {
+            greeting = 'Доброе утро';
+          } else if (hour >= 12 && hour < 17) {
+            greeting = 'Добрый день';
+          }
+          document.getElementById('greetingTitle').textContent = `${greeting}!`;
+          document.getElementById('greetingDate').textContent = new Date().toLocaleDateString('ru-RU', {
+            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+          });
+
+          const searchInput = document.getElementById('searchInput');
+          if (searchInput.value !== state.filters.search) {
+            searchInput.value = state.filters.search;
+          }
+          document.getElementById('searchClearBtn').classList.toggle('visible', Boolean(state.filters.search));
+        },
+
+        filters() {
+          const counts = Selectors.getCounts();
+          const definitions = [
+            { key: 'all', label: 'Все', count: counts.all },
+            { key: 'In progress', label: 'В работе', count: counts['In progress'] },
+            { key: 'In review', label: 'На проверке', count: counts['In review'] },
+            { key: 'Done', label: 'Готово', count: counts['Done'] }
+          ];
+
+          const container = document.getElementById('statusPills');
+          container.innerHTML = definitions.map(item => `
+            <button class="status-pill ${state.filters.status === item.key ? 'active' : ''}" data-status="${item.key}" type="button">
+              <span>${item.label}</span>
+              <span class="pill-count">${item.count}</span>
+            </button>
+          `).join('');
+
+          document.querySelectorAll('#priorityChips .priority-chip').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.priority === state.filters.priority);
+          });
+
+          const allTags = Selectors.getAllKnownTags();
+          const tagRow = document.getElementById('tagFilterRow');
+          tagRow.innerHTML = `
+            <span class="tag-filter-label">Теги:</span>
+            <button class="tag-filter-chip ${state.filters.tag === 'all' ? 'active' : ''}" data-tag="all" type="button">Все теги</button>
+            ${allTags.map(tg => `
+              <button class="tag-filter-chip ${state.filters.tag === tg ? 'active' : ''}" data-tag="${escapeHTML(tg)}" type="button"># ${escapeHTML(tg)}</button>
+            `).join('')}
+          `;
+
+          const banner = document.getElementById('activeDateBanner');
+          if (state.filters.selectedDate) {
+            document.getElementById('activeDateText').textContent = `Фильтр по дате: ${formatShortDate(state.filters.selectedDate)}`;
+            banner.classList.add('visible');
+          } else {
+            banner.classList.remove('visible');
+          }
+        },
+
+        tasks() {
+          const grid = document.getElementById('tasksGrid');
+          const list = Selectors.getFilteredTasks();
+
+          if (!list.length) {
+            grid.innerHTML = `
+              <div class="empty-state">
+                <div class="empty-icon">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                </div>
+                <h3>Задачи не найдены</h3>
+                <p>Попробуйте изменить фильтры или нажмите <strong>+</strong> вверху, чтобы добавить новую задачу.</p>
+              </div>
+            `;
+            return;
+          }
+
+          grid.innerHTML = list.map(task => {
+            const isDone = task.status === 'Done';
+            const taskTags = Array.isArray(task.tags) ? task.tags : [];
+            const taskNote = task.note ?? task.tag ?? '';
+            return `
+              <article class="task-card ${isDone ? 'is-done' : ''}" data-id="${task.id}" data-theme="${task.theme}">
+                <div class="task-card-top">
+                  <div class="task-title-wrap">
+                    <div class="task-tag-row">
+                      <select class="task-status-select" data-action="status" aria-label="Статус задачи">
+                        <option value="In progress" ${task.status === 'In progress' ? 'selected' : ''}>В работе</option>
+                        <option value="In review" ${task.status === 'In review' ? 'selected' : ''}>На проверке</option>
+                        <option value="Done" ${task.status === 'Done' ? 'selected' : ''}>Готово</option>
+                      </select>
+                      ${taskNote ? `<span class="task-note-pill" title="Заметка">${escapeHTML(taskNote)}</span>` : ''}
+                    </div>
+                    <h3 class="task-title">${escapeHTML(task.title)}</h3>
+                    ${taskTags.length ? `
+                      <div class="card-tags-row">
+                        ${taskTags.map(tg => `<button class="card-tag-badge" data-action="filter-tag" data-tag="${escapeHTML(tg)}" type="button" title="Фильтровать по тегу ${escapeHTML(tg)}"># ${escapeHTML(tg)}</button>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="task-top-actions">
+                    <button class="btn-card-delete" data-action="delete" type="button" title="Удалить задачу" aria-label="Удалить задачу">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                        <path d="M10 11v6"></path><path d="M14 11v6"></path>
+                      </svg>
+                    </button>
+                    <button class="btn-card-arrow" data-action="edit" type="button" title="Редактировать задачу" aria-label="Редактировать задачу">
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="7" y1="17" x2="17" y2="7"></line>
+                        <polyline points="7 7 17 7 17 17"></polyline>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="task-card-bottom">
+                  <div class="task-meta-left">
+                    <button class="btn-complete" data-action="toggle" type="button" title="${isDone ? 'Вернуть в работу' : 'Отметить выполненной'}" aria-label="Отметить выполненной">
+                      ${isDone ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+                    </button>
+                    <div>
+                      <div class="task-time">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="10"></circle>
+                          <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                        <span>${escapeHTML(task.time)}</span>
+                      </div>
+                      <div class="task-date-tag">${formatShortDate(task.date)}</div>
+                    </div>
+                  </div>
+                  <span class="priority-badge">${escapeHTML(PRIORITY_LABELS[task.priority] || task.priority)}</span>
+                </div>
+              </article>
+            `;
+          }).join('');
+        },
+
+        calendar() {
+          const { year, month } = state.calendarView;
+          const firstDay = new Date(year, month, 1);
+          const lastDay = new Date(year, month + 1, 0);
+          const startWeekday = firstDay.getDay(); // 0 = Sunday
+          const totalDays = lastDay.getDate();
+          const todayISO = toISODate(new Date());
+
+          const monthStr = firstDay.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+          document.getElementById('calMonthLabel').textContent = monthStr.charAt(0).toUpperCase() + monthStr.slice(1);
+
+          // Map tasks by ISO date to pick circle color
+          const tasksByDate = {};
+          state.tasks.forEach(t => {
+            if (!tasksByDate[t.date]) tasksByDate[t.date] = [];
+            tasksByDate[t.date].push(t);
+          });
+
+          const cells = [];
+          for (let i = 0; i < startWeekday; i++) {
+            cells.push('<div class="cal-day empty"></div>');
+          }
+
+          const THEME_HEX = {
+            dark: '#1E1E1E',
+            lime: '#B8C968',
+            lavender: '#ACA1E2'
+          };
+
+          for (let d = 1; d <= totalDays; d++) {
+            const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const dayTasks = tasksByDate[iso] || [];
+            const uniqueThemes = [...new Set(dayTasks.map(t => t.theme || 'dark'))];
+
+            let themeClass = '';
+            let inlineStyle = '';
+            let innerContent = `${d}`;
+
+            if (uniqueThemes.length === 1) {
+              themeClass = `has-${uniqueThemes[0]}`;
+            } else if (uniqueThemes.length > 1) {
+              themeClass = 'has-multi';
+              const step = 360 / uniqueThemes.length;
+              const gap = 5;
+              const stops = uniqueThemes.map((th, idx) => {
+                const start = (idx * step).toFixed(1);
+                const end = ((idx + 1) * step - gap).toFixed(1);
+                const gapEnd = ((idx + 1) * step).toFixed(1);
+                const color = THEME_HEX[th] || THEME_HEX.dark;
+                return `${color} ${start}deg ${end}deg, #FFFFFF ${end}deg ${gapEnd}deg`;
+              }).join(', ');
+              inlineStyle = `style="background: conic-gradient(${stops});"`;
+              innerContent = `<span class="cal-day-inner">${d}</span>`;
+            }
+
+            const isToday = iso === todayISO ? 'is-today' : '';
+            const isSelected = state.filters.selectedDate === iso ? 'is-selected' : '';
+            const titleAttr = dayTasks.length ? `${dayTasks.length} задач(и)` : 'Нет задач';
+
+            cells.push(`
+              <button class="cal-day ${themeClass} ${isToday} ${isSelected}" ${inlineStyle} data-date="${iso}" type="button" title="${titleAttr}">
+                ${innerContent}
+              </button>
+            `);
+          }
+
+          document.getElementById('calendarDays').innerHTML = cells.join('');
+        },
+
+        analytics() {
+          const counts = Selectors.getCounts();
+          const total = counts.all;
+          const doneCount = counts['Done'];
+          const progressPct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+          document.getElementById('analyticsPills').innerHTML = `
+            <div class="mini-stat-pill lavender">
+              <span>В работе</span>
+              <span class="mini-stat-num">${counts['In progress']}</span>
+            </div>
+            <div class="mini-stat-pill neutral">
+              <span>На проверке</span>
+              <span class="mini-stat-num">${counts['In review']}</span>
+            </div>
+            <div class="mini-stat-pill dark">
+              <span>Готово</span>
+              <span class="mini-stat-num">${counts['Done']}</span>
+            </div>
+            <div class="mini-stat-pill lime">
+              <span>Всего задач</span>
+              <span class="mini-stat-num">${counts.all}</span>
+            </div>
+          `;
+
+          const fill = document.getElementById('wipFill');
+          const visualWidth = total === 0 ? 18 : Math.max(22, progressPct);
+          fill.style.width = `${visualWidth}%`;
+          fill.textContent = `${progressPct}% готово`;
+          document.getElementById('wipPercentLabel').textContent = `${doneCount} / ${total}`;
+
+          const cleanupBtn = document.getElementById('cleanupToggleBtn');
+          if (cleanupBtn) {
+            cleanupBtn.classList.toggle('has-done', doneCount > 0);
+          }
+          const cleanupMenu = document.getElementById('cleanupMenu');
+          if (cleanupMenu) {
+            const targetDate = state.filters.selectedDate || toISODate(new Date());
+            const dayLabel = state.filters.selectedDate ? `За ${formatShortDate(targetDate)}` : 'За сегодня';
+            const cDay = state.tasks.filter(Actions.getDoneScopeMatcher('day')).length;
+            const cWeek = state.tasks.filter(Actions.getDoneScopeMatcher('week')).length;
+            const cMonth = state.tasks.filter(Actions.getDoneScopeMatcher('month')).length;
+            const cAll = doneCount;
+            cleanupMenu.innerHTML = `
+              <button class="cleanup-option" data-scope="day" type="button">
+                <span>${dayLabel}</span>
+                <span class="cleanup-option-count">${cDay}</span>
+              </button>
+              <button class="cleanup-option" data-scope="week" type="button">
+                <span>За неделю</span>
+                <span class="cleanup-option-count">${cWeek}</span>
+              </button>
+              <button class="cleanup-option" data-scope="month" type="button">
+                <span>За месяц</span>
+                <span class="cleanup-option-count">${cMonth}</span>
+              </button>
+              <button class="cleanup-option danger" data-scope="all" type="button">
+                <span>Убрать все готовые</span>
+                <span class="cleanup-option-count">${cAll}</span>
+              </button>
+            `;
+          }
+
+          document.querySelectorAll('.period-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.period === state.chartPeriod);
+          });
+
+          // Build 7-day productivity chart (S M T W T F S) around current week
+          const today = new Date();
+          const dayOfWeek = today.getDay(); // 0..6
+          const weekStart = new Date(today);
+          weekStart.setDate(today.getDate() - dayOfWeek);
+
+          const letters = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+          const todayISO = toISODate(today);
+
+          // Gather counts per weekday (0..6) based on selected period
+          const dayStats = letters.map((letter, idx) => {
+            const colDate = new Date(weekStart);
+            colDate.setDate(weekStart.getDate() + idx);
+            const colISO = toISODate(colDate);
+
+            let matching = [];
+            if (state.chartPeriod === 'day') {
+              matching = colISO === todayISO ? state.tasks.filter(t => t.date === colISO) : [];
+            } else if (state.chartPeriod === 'week') {
+              matching = state.tasks.filter(t => t.date === colISO);
+            } else {
+              // Month view: aggregate all tasks in current calendar month by weekday
+              matching = state.tasks.filter(t => {
+                if (!t.date) return false;
+                const [y, m, d] = t.date.split('-').map(Number);
+                const dt = new Date(y, m - 1, d);
+                return y === state.calendarView.year && (m - 1) === state.calendarView.month && dt.getDay() === idx;
+              });
+            }
+
+            const darkCount = matching.filter(t => t.status === 'Done').length;
+            const lavCount = matching.filter(t => t.status === 'In review').length;
+            const limeCount = matching.filter(t => t.status === 'In progress').length;
+
+            return {
+              letter,
+              dayNum: colDate.getDate(),
+              iso: colISO,
+              isToday: colISO === todayISO,
+              darkCount,
+              lavCount,
+              limeCount,
+              total: darkCount + lavCount + limeCount
+            };
+          });
+
+          const maxTotal = Math.max(3, ...dayStats.map(s => s.total));
+
+          document.getElementById('barChart').innerHTML = dayStats.map(s => {
+            const hDark = s.darkCount ? Math.max(14, (s.darkCount / maxTotal) * 90) : 0;
+            const hLav = s.lavCount ? Math.max(14, (s.lavCount / maxTotal) * 90) : 0;
+            const hLime = s.limeCount ? Math.max(14, (s.limeCount / maxTotal) * 90) : 0;
+
+            return `
+              <div class="bar-col ${s.isToday ? 'is-today' : ''}">
+                <div class="bar-tooltip">${s.total} задач (${s.darkCount} вып.)</div>
+                <div class="bar-track" data-date="${s.iso}" title="Клик для фильтра по дню">
+                  ${hDark ? `<div class="bar-seg dark" style="height: ${hDark}%"></div>` : ''}
+                  ${hLav ? `<div class="bar-seg lavender" style="height: ${hLav}%"></div>` : ''}
+                  ${hLime ? `<div class="bar-seg lime" style="height: ${hLime}%"></div>` : ''}
+                </div>
+                <span class="bar-day-label">${s.letter}</span>
+                <span class="bar-day-num">${s.dayNum}</span>
+              </div>
+            `;
+          }).join('');
+        },
+
+        showUndoToast(message, showUndo = true) {
+          const toast = document.getElementById('undoToast');
+          const undoBtn = document.getElementById('undoDeleteBtn');
+          document.getElementById('toastMessage').textContent = message;
+          undoBtn.style.display = showUndo ? 'inline-block' : 'none';
+          toast.classList.add('visible');
+          clearTimeout(state.toastTimer);
+          state.toastTimer = setTimeout(() => {
+            this.hideUndoToast();
+            state.lastDeleted = null;
+          }, showUndo ? 5000 : 2500);
+        },
+
+        hideUndoToast() {
+          document.getElementById('undoToast').classList.remove('visible');
+        }
+      };
+
+      // ======================================================================
+      // MODULE 4: MODAL & EVENT LISTENERS
+      // ======================================================================
+      const Modal = {
+        el: document.getElementById('taskModal'),
+        openCreate() {
+          document.getElementById('modalTitle').textContent = 'Новая задача';
+          document.getElementById('saveTaskBtn').textContent = 'Создать задачу';
+          document.getElementById('taskIdInput').value = '';
+          document.getElementById('taskTitleInput').value = '';
+          document.getElementById('taskDateInput').value = state.filters.selectedDate || toISODate(new Date());
+          document.getElementById('taskTimeInput').value = '10:00 - 18:30';
+          document.getElementById('taskNoteInput').value = '';
+          document.getElementById('customTagInput').value = '';
+          this.setPriority('High Priority');
+          this.setStatus('In progress');
+          this.setTheme('dark');
+          state.modal.selectedTags = state.filters.tag !== 'all' ? [state.filters.tag] : [];
+          this.renderTags();
+          this.el.classList.add('open');
+          setTimeout(() => document.getElementById('taskTitleInput').focus(), 100);
+        },
+        openEdit(task) {
+          document.getElementById('modalTitle').textContent = 'Редактировать задачу';
+          document.getElementById('saveTaskBtn').textContent = 'Сохранить изменения';
+          document.getElementById('taskIdInput').value = task.id;
+          document.getElementById('taskTitleInput').value = task.title;
+          document.getElementById('taskDateInput').value = task.date || toISODate(new Date());
+          document.getElementById('taskTimeInput').value = task.time;
+          document.getElementById('taskNoteInput').value = task.note ?? task.tag ?? '';
+          document.getElementById('customTagInput').value = '';
+          this.setPriority(task.priority || 'High Priority');
+          this.setStatus(task.status || 'In progress');
+          this.setTheme(task.theme || 'dark');
+          state.modal.selectedTags = Array.isArray(task.tags) ? [...task.tags] : [];
+          this.renderTags();
+          this.el.classList.add('open');
+          setTimeout(() => document.getElementById('taskTitleInput').focus(), 100);
+        },
+        close() {
+          this.el.classList.remove('open');
+        },
+        setPriority(priority) {
+          state.modal.priority = priority;
+          document.querySelectorAll('#modalPriorityGroup .seg-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.priority === priority);
+          });
+        },
+        setStatus(status) {
+          state.modal.status = status;
+          document.querySelectorAll('#modalStatusGroup .seg-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.status === status);
+          });
+        },
+        setTheme(theme) {
+          state.modal.theme = theme;
+          document.querySelectorAll('#themePicker .theme-option').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.theme === theme);
+          });
+        },
+        renderTags() {
+          const allTags = Selectors.getAllKnownTags();
+          document.getElementById('modalTagChips').innerHTML = allTags.map(tg => {
+            const isSel = state.modal.selectedTags.includes(tg);
+            return `<button class="modal-tag-chip ${isSel ? 'selected' : ''}" data-tag="${escapeHTML(tg)}" type="button"># ${escapeHTML(tg)}</button>`;
+          }).join('');
+        },
+        toggleTag(tag) {
+          const idx = state.modal.selectedTags.indexOf(tag);
+          if (idx === -1) {
+            state.modal.selectedTags.push(tag);
+          } else {
+            state.modal.selectedTags.splice(idx, 1);
+          }
+          this.renderTags();
+        },
+        addCustomTag() {
+          const input = document.getElementById('customTagInput');
+          const raw = input.value.trim().replace(/^#+/, '').trim();
+          if (!raw) return;
+          if (!state.availableTags.includes(raw)) {
+            state.availableTags.push(raw);
+            Storage.save(state);
+          }
+          if (!state.modal.selectedTags.includes(raw)) {
+            state.modal.selectedTags.push(raw);
+          }
+          input.value = '';
+          this.renderTags();
+          Render.filters();
+        }
+      };
+
+      function bindEvents() {
+        // Header controls
+        document.getElementById('openCreateModalBtn').addEventListener('click', () => Modal.openCreate());
+        document.getElementById('resetDemoBtn').addEventListener('click', () => Actions.resetDemo());
+
+        const searchInput = document.getElementById('searchInput');
+        searchInput.addEventListener('input', (e) => {
+          state.filters.search = e.target.value;
+          Actions.sync();
+        });
+
+        document.getElementById('searchClearBtn').addEventListener('click', () => {
+          state.filters.search = '';
+          searchInput.value = '';
+          Actions.sync();
+        });
+
+        // Status filter pills (delegation)
+        document.getElementById('statusPills').addEventListener('click', (e) => {
+          const pill = e.target.closest('.status-pill');
+          if (!pill) return;
+          state.filters.status = pill.dataset.status;
+          Actions.sync();
+        });
+
+        // Priority filter chips
+        document.getElementById('priorityChips').addEventListener('click', (e) => {
+          const chip = e.target.closest('.priority-chip');
+          if (!chip) return;
+          state.filters.priority = chip.dataset.priority;
+          Actions.sync();
+        });
+
+        // Tag filter chips
+        document.getElementById('tagFilterRow').addEventListener('click', (e) => {
+          const chip = e.target.closest('.tag-filter-chip');
+          if (!chip) return;
+          state.filters.tag = chip.dataset.tag;
+          Actions.sync();
+        });
+
+        // Clear selected calendar date
+        document.getElementById('clearDateFilterBtn').addEventListener('click', () => {
+          state.filters.selectedDate = null;
+          Actions.sync();
+        });
+
+        // Task card actions (delegation)
+        const tasksGrid = document.getElementById('tasksGrid');
+        tasksGrid.addEventListener('click', (e) => {
+          const card = e.target.closest('.task-card');
+          if (!card) return;
+          const id = card.dataset.id;
+          const actionBtn = e.target.closest('[data-action]');
+          if (!actionBtn) return;
+
+          const action = actionBtn.dataset.action;
+          if (action === 'toggle') {
+            Actions.toggleDone(id);
+          } else if (action === 'edit') {
+            const task = state.tasks.find(t => t.id === id);
+            if (task) Modal.openEdit(task);
+          } else if (action === 'delete') {
+            card.classList.add('removing');
+            setTimeout(() => Actions.deleteTask(id), 220);
+          } else if (action === 'filter-tag') {
+            const tag = actionBtn.dataset.tag;
+            state.filters.tag = state.filters.tag === tag ? 'all' : tag;
+            Actions.sync();
+          }
+        });
+
+        tasksGrid.addEventListener('change', (e) => {
+          if (e.target.matches('.task-status-select')) {
+            const card = e.target.closest('.task-card');
+            if (card) Actions.changeStatus(card.dataset.id, e.target.value);
+          }
+        });
+
+        // Calendar navigation & day selection
+        document.getElementById('prevMonthBtn').addEventListener('click', () => {
+          state.calendarView.month--;
+          if (state.calendarView.month < 0) {
+            state.calendarView.month = 11;
+            state.calendarView.year--;
+          }
+          Render.calendar();
+          Render.analytics();
+        });
+
+        document.getElementById('nextMonthBtn').addEventListener('click', () => {
+          state.calendarView.month++;
+          if (state.calendarView.month > 11) {
+            state.calendarView.month = 0;
+            state.calendarView.year++;
+          }
+          Render.calendar();
+          Render.analytics();
+        });
+
+        document.getElementById('calendarDays').addEventListener('click', (e) => {
+          const dayBtn = e.target.closest('.cal-day[data-date]');
+          if (!dayBtn) return;
+          const clickedDate = dayBtn.dataset.date;
+          state.filters.selectedDate = state.filters.selectedDate === clickedDate ? null : clickedDate;
+          Actions.sync();
+        });
+
+        // Analytics period tabs & bar click
+        document.querySelector('.period-tabs').addEventListener('click', (e) => {
+          const tab = e.target.closest('.period-tab');
+          if (!tab) return;
+          state.chartPeriod = tab.dataset.period;
+          Actions.sync();
+        });
+
+        document.getElementById('barChart').addEventListener('click', (e) => {
+          const track = e.target.closest('.bar-track[data-date]');
+          if (!track) return;
+          const date = track.dataset.date;
+          state.filters.selectedDate = state.filters.selectedDate === date ? null : date;
+          Actions.sync();
+        });
+
+        // Modal form events
+        document.getElementById('closeModalBtn').addEventListener('click', () => Modal.close());
+        document.getElementById('cancelModalBtn').addEventListener('click', () => Modal.close());
+        document.getElementById('taskModal').addEventListener('click', (e) => {
+          if (e.target === e.currentTarget) Modal.close();
+        });
+
+        document.getElementById('modalPriorityGroup').addEventListener('click', (e) => {
+          const btn = e.target.closest('.seg-btn');
+          if (btn) Modal.setPriority(btn.dataset.priority);
+        });
+
+        document.getElementById('modalStatusGroup').addEventListener('click', (e) => {
+          const btn = e.target.closest('.seg-btn');
+          if (btn) Modal.setStatus(btn.dataset.status);
+        });
+
+        document.getElementById('modalTagChips').addEventListener('click', (e) => {
+          const chip = e.target.closest('.modal-tag-chip');
+          if (chip) Modal.toggleTag(chip.dataset.tag);
+        });
+
+        document.getElementById('addCustomTagBtn').addEventListener('click', () => Modal.addCustomTag());
+
+        document.getElementById('customTagInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            Modal.addCustomTag();
+          }
+        });
+
+        document.getElementById('themePicker').addEventListener('click', (e) => {
+          const btn = e.target.closest('.theme-option');
+          if (btn) Modal.setTheme(btn.dataset.theme);
+        });
+
+        document.getElementById('taskForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const id = document.getElementById('taskIdInput').value;
+          const payload = {
+            title: document.getElementById('taskTitleInput').value.trim(),
+            date: document.getElementById('taskDateInput').value,
+            time: document.getElementById('taskTimeInput').value.trim() || '10:00 - 18:30',
+            priority: state.modal.priority,
+            status: state.modal.status,
+            tags: [...state.modal.selectedTags],
+            note: document.getElementById('taskNoteInput').value.trim(),
+            theme: state.modal.theme
+          };
+          if (!payload.title) return;
+
+          if (id) {
+            Actions.updateTask(id, payload);
+          } else {
+            Actions.addTask(payload);
+          }
+          Modal.close();
+        });
+
+        // Cleanup done tasks dropdown
+        const cleanupToggleBtn = document.getElementById('cleanupToggleBtn');
+        const cleanupMenu = document.getElementById('cleanupMenu');
+        cleanupToggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = cleanupMenu.classList.toggle('open');
+          cleanupToggleBtn.setAttribute('aria-expanded', String(isOpen));
+        });
+
+        cleanupMenu.addEventListener('click', (e) => {
+          const opt = e.target.closest('.cleanup-option[data-scope]');
+          if (!opt) return;
+          const scope = opt.dataset.scope;
+          const count = state.tasks.filter(Actions.getDoneScopeMatcher(scope)).length;
+
+          if (count === 0) {
+            cleanupMenu.classList.remove('open');
+            cleanupToggleBtn.setAttribute('aria-expanded', 'false');
+            Actions.clearDone(scope);
+            return;
+          }
+
+          if (!opt.classList.contains('confirming')) {
+            cleanupMenu.querySelectorAll('.cleanup-option.confirming').forEach(el => {
+              el.classList.remove('confirming');
+              const lbl = el.querySelector('span:first-child');
+              if (lbl && el.dataset.origLabel) lbl.textContent = el.dataset.origLabel;
+            });
+            const lbl = opt.querySelector('span:first-child');
+            if (lbl) {
+              opt.dataset.origLabel = lbl.textContent;
+              lbl.textContent = 'Нажмите ещё раз для удаления';
+            }
+            opt.classList.add('confirming');
+            return;
+          }
+
+          cleanupMenu.classList.remove('open');
+          cleanupToggleBtn.setAttribute('aria-expanded', 'false');
+          Actions.clearDone(scope);
+        });
+
+        document.addEventListener('click', (e) => {
+          if (!e.target.closest('.cleanup-wrap') && cleanupMenu.classList.contains('open')) {
+            cleanupMenu.classList.remove('open');
+            cleanupToggleBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        // Undo delete toast
+        document.getElementById('undoDeleteBtn').addEventListener('click', () => Actions.undoDelete());
+
+        // Global keyboard shortcuts: Escape closes modal, Enter opens new task when idle
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && Modal.el.classList.contains('open')) {
+            Modal.close();
+            return;
+          }
+
+          if (
+            e.key === 'Enter' &&
+            !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+            !e.defaultPrevented &&
+            !Modal.el.classList.contains('open')
+          ) {
+            const active = document.activeElement;
+            const isInteracting = active && (
+              ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(active.tagName) ||
+              active.isContentEditable
+            );
+            if (!isInteracting) {
+              e.preventDefault();
+              Modal.openCreate();
+            }
+          }
+        });
+      }
+
+      // ======================================================================
+      // INIT
+      // ======================================================================
+      function initMobileFloatingAddButton() {
+        const btn = document.getElementById('openCreateModalBtn');
+        const slot = document.getElementById('addBtnSlot');
+        if (!btn || !slot) return;
+
+        let isFloating = false;
+        let rafPending = false;
+        let activeAnim = null;
+
+        const animateDroplet = (toFloating) => {
+          const firstRect = btn.getBoundingClientRect();
+
+          btn.classList.toggle('is-floating', toFloating);
+          slot.classList.toggle('is-empty', toFloating);
+
+          const lastRect = btn.getBoundingClientRect();
+          const dx = firstRect.left - lastRect.left;
+          const dy = firstRect.top - lastRect.top;
+
+          if (activeAnim) {
+            activeAnim.cancel();
+            activeAnim = null;
+          }
+
+          const keyframes = toFloating ? [
+            {
+              transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.9, 1.06)`,
+              borderRadius: '50% 50% 40% 60% / 60% 42% 58% 40%',
+              offset: 0
+            },
+            {
+              transform: `translate3d(${dx * 0.72}px, ${dy * 0.65}px, 0) scale(0.8, 1.24) rotate(-10deg)`,
+              borderRadius: '42% 58% 28% 72% / 74% 32% 68% 26%',
+              offset: 0.28
+            },
+            {
+              transform: `translate3d(${dx * 0.16}px, ${dy * 0.14}px, 0) scale(0.96, 1.08) rotate(-4deg)`,
+              borderRadius: '48% 52% 44% 56% / 58% 44% 56% 42%',
+              offset: 0.68
+            },
+            {
+              transform: 'translate3d(0, 2px, 0) scale(1.11, 0.9)',
+              borderRadius: '52% 48% 52% 48% / 44% 44% 56% 56%',
+              offset: 0.86
+            },
+            {
+              transform: 'translate3d(0, 0, 0) scale(1, 1)',
+              borderRadius: '50%',
+              offset: 1
+            }
+          ] : [
+            {
+              transform: `translate3d(${dx}px, ${dy}px, 0) scale(1.12, 0.92)`,
+              borderRadius: '52% 48% 52% 48% / 44% 44% 56% 56%',
+              offset: 0
+            },
+            {
+              transform: `translate3d(${dx * 0.68}px, ${dy * 0.62}px, 0) scale(0.86, 1.22) rotate(8deg)`,
+              borderRadius: '34% 66% 46% 54% / 70% 34% 66% 30%',
+              offset: 0.32
+            },
+            {
+              transform: `translate3d(${dx * 0.12}px, ${dy * 0.1}px, 0) scale(1.06, 0.95)`,
+              borderRadius: '50% 50% 46% 54% / 46% 52% 48% 54%',
+              offset: 0.74
+            },
+            {
+              transform: 'translate3d(0, -1.5px, 0) scale(0.95, 1.06)',
+              borderRadius: '48% 52% 50% 50% / 54% 54% 46% 46%',
+              offset: 0.89
+            },
+            {
+              transform: 'translate3d(0, 0, 0) scale(1, 1)',
+              borderRadius: '50%',
+              offset: 1
+            }
+          ];
+
+          activeAnim = btn.animate(keyframes, {
+            duration: 720,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'none'
+          });
+
+          activeAnim.onfinish = () => {
+            activeAnim = null;
+          };
+        };
+
+        const updatePosition = () => {
+          rafPending = false;
+          const isMobile = window.innerWidth <= 740;
+          const shouldFloat = isMobile && window.scrollY > 75;
+
+          if (shouldFloat === isFloating) return;
+          isFloating = shouldFloat;
+
+          if (!isMobile) {
+            btn.classList.remove('is-floating');
+            slot.classList.remove('is-empty');
+            btn.style.transition = '';
+            btn.style.transform = '';
+            btn.style.borderRadius = '';
+            return;
+          }
+
+          animateDroplet(shouldFloat);
+        };
+
+        const scheduleUpdate = () => {
+          if (rafPending) return;
+          rafPending = true;
+          requestAnimationFrame(updatePosition);
+        };
+
+        window.addEventListener('scroll', scheduleUpdate, { passive: true });
+        window.addEventListener('resize', scheduleUpdate, { passive: true });
+      }
+
+      // ======================================================================
+      // MODULE 5: CLOUD SYNC (Supabase Realtime + localStorage cache)
+      // ======================================================================
+      const CloudSync = {
+        client: null,
+        channel: null,
+        pushTimer: null,
+        connected: false,
+        offlineMode: false,
+        lastReason: '',
+        peersOnline: 1,
+
+        loadConfig() {
+          const params = new URLSearchParams(window.location.search);
+          const urlRoom = params.get('room');
+          let savedCfg = {};
+          try {
+            savedCfg = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || '{}');
+          } catch (e) {}
+          const offlineMode = Boolean(savedCfg.offlineMode) && !urlRoom;
+          return {
+            url: (savedCfg.url || DEFAULT_SUPABASE_URL).trim(),
+            key: (savedCfg.key || DEFAULT_SUPABASE_ANON_KEY).trim(),
+            room: (urlRoom || savedCfg.room || DEFAULT_ROOM_ID).trim(),
+            offlineMode
+          };
+        },
+
+        saveConfig(cfg) {
+          try {
+            localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(cfg));
+          } catch (e) {}
+        },
+
+        updateBadge(status, label) {
+          this.connected = status === 'connected';
+          const btn = document.getElementById('syncBtn');
+          const lbl = document.getElementById('syncBtnLabel');
+          if (btn) {
+            btn.classList.toggle('connected', status === 'connected');
+            btn.classList.toggle('standby', status === 'standby');
+          }
+          if (lbl) lbl.textContent = label;
+        },
+
+        showStatus(msg, isError = false) {
+          const el = document.getElementById('syncStatusMsg');
+          if (!el) return;
+          el.textContent = msg;
+          el.className = `sync-status-msg visible ${isError ? 'err' : 'ok'}`;
+        },
+
+        async connect(cfg, isAuto = false) {
+          if (cfg.offlineMode || !cfg.url || !cfg.key || !cfg.room) {
+            this.updateBadge('local', 'Локально');
+            return false;
+          }
+          if (!window.supabase || !window.supabase.createClient) {
+            this.lastReason = 'Работаем локально (облако недоступно в офлайне или предпросмотре)';
+            this.updateBadge('standby', 'Локально');
+            if (!isAuto) this.showStatus(this.lastReason, false);
+            return false;
+          }
+          try {
+            if (this.channel && this.client) {
+              await this.client.removeChannel(this.channel);
+              this.channel = null;
+            }
+            this.lastReason = '';
+            this.client = window.supabase.createClient(cfg.url, cfg.key);
+            this.saveConfig({ ...cfg, offlineMode: false });
+
+            const { data, error } = await this.client
+              .from('shared_rooms')
+              .select('payload')
+              .eq('room_id', cfg.room)
+              .maybeSingle();
+
+            if (error) throw error;
+
+            if (data && data.payload && Array.isArray(data.payload.tasks)) {
+              state.tasks = data.payload.tasks;
+              if (Array.isArray(data.payload.availableTags) && data.payload.availableTags.length) {
+                state.availableTags = data.payload.availableTags;
+              }
+              Actions.sync(true);
+            } else {
+              await this.pushNow(cfg.room);
+            }
+
+            this.channel = this.client
+              .channel(`room:${cfg.room}`, { config: { presence: { key: CLIENT_ID } } })
+              .on(
+                'postgres_changes',
+                { event: '*', schema: 'public', table: 'shared_rooms', filter: `room_id=eq.${cfg.room}` },
+                (change) => {
+                  const p = change.new && change.new.payload;
+                  if (!p || p.clientId === CLIENT_ID || !Array.isArray(p.tasks)) return;
+                  state.tasks = p.tasks;
+                  if (Array.isArray(p.availableTags) && p.availableTags.length) {
+                    state.availableTags = p.availableTags;
+                  }
+                  Actions.sync(true);
+                }
+              )
+              .on('presence', { event: 'sync' }, () => {
+                if (!this.channel) return;
+                const presenceState = this.channel.presenceState();
+                const count = Object.keys(presenceState).length || 1;
+                this.peersOnline = count;
+                this.updateBadge('connected', count > 1 ? `${cfg.room} · Вместе` : cfg.room);
+              })
+              .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED' && this.channel) {
+                  try { await this.channel.track({ online_at: new Date().toISOString() }); } catch (e) {}
+                }
+              });
+
+            this.updateBadge('connected', cfg.room);
+            if (!isAuto) {
+              const partnerText = this.peersOnline > 1 ? 'партнёр тоже в комнате' : 'ждём партнёра';
+              this.showStatus(`Подключено к комнате «${cfg.room}» (${partnerText})`, false);
+            }
+            return true;
+          } catch (err) {
+            this.lastReason = err && err.message ? err.message : 'Нет ответа от облака';
+            this.updateBadge('standby', 'Локально');
+            if (!isAuto) {
+              this.showStatus(`Облако пока недоступно (${this.lastReason}). Задачи сохраняются локально.`, false);
+            }
+            return false;
+          }
+        },
+
+        async disconnect() {
+          try {
+            if (this.channel && this.client) {
+              await this.client.removeChannel(this.channel);
+            }
+          } catch (e) {}
+          this.channel = null;
+          this.client = null;
+          const cfg = this.loadConfig();
+          this.saveConfig({ ...cfg, offlineMode: true });
+          this.updateBadge('local', 'Локально');
+          this.showStatus('Включён локальный режим. Задачи сохраняются только в этом браузере.', false);
+        },
+
+        schedulePush() {
+          if (!this.connected || !this.client) return;
+          clearTimeout(this.pushTimer);
+          this.pushTimer = setTimeout(() => {
+            const cfg = this.loadConfig();
+            if (cfg.room) this.pushNow(cfg.room);
+          }, 250);
+        },
+
+        async pushNow(roomId) {
+          if (!this.client) return;
+          try {
+            await this.client.from('shared_rooms').upsert({
+              room_id: roomId,
+              payload: {
+                tasks: state.tasks,
+                availableTags: state.availableTags,
+                clientId: CLIENT_ID
+              },
+              updated_at: new Date().toISOString()
+            });
+          } catch (e) {
+            // Keep local cache safe
+          }
+        }
+      };
+
+      function copyTextSafe(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+
+      function initSyncModal() {
+        const syncModal = document.getElementById('syncModal');
+        const syncBtn = document.getElementById('syncBtn');
+        const closeBtn = document.getElementById('closeSyncModalBtn');
+        const syncForm = document.getElementById('syncForm');
+
+        const openSync = () => {
+          const cfg = CloudSync.loadConfig();
+          document.getElementById('syncRoomInput').value = cfg.room;
+          document.getElementById('syncUrlInput').value = cfg.url;
+          document.getElementById('syncKeyInput').value = cfg.key;
+          const msgEl = document.getElementById('syncStatusMsg');
+          if (CloudSync.connected) {
+            const partnerInfo = CloudSync.peersOnline > 1 ? 'партнёр онлайн' : 'ждём партнёра';
+            CloudSync.showStatus(`Подключено к комнате «${cfg.room}» (${partnerInfo})`, false);
+          } else if (CloudSync.lastReason) {
+            CloudSync.showStatus(`Локальный режим: ${CloudSync.lastReason}`, false);
+          } else {
+            msgEl.className = 'sync-status-msg';
+          }
+          syncModal.classList.add('open');
+        };
+
+        syncBtn.addEventListener('click', openSync);
+        closeBtn.addEventListener('click', () => syncModal.classList.remove('open'));
+        syncModal.addEventListener('click', (e) => {
+          if (e.target === syncModal) syncModal.classList.remove('open');
+        });
+
+        syncForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const cfg = {
+            room: document.getElementById('syncRoomInput').value.trim() || DEFAULT_ROOM_ID,
+            url: document.getElementById('syncUrlInput').value.trim() || DEFAULT_SUPABASE_URL,
+            key: document.getElementById('syncKeyInput').value.trim() || DEFAULT_SUPABASE_ANON_KEY,
+            offlineMode: false
+          };
+          await CloudSync.connect(cfg, false);
+        });
+
+        document.getElementById('forceRefreshSyncBtn').addEventListener('click', async () => {
+          const cfg = CloudSync.loadConfig();
+          await CloudSync.connect({ ...cfg, offlineMode: false }, false);
+        });
+
+        document.getElementById('disconnectSyncBtn').addEventListener('click', () => CloudSync.disconnect());
+
+        document.getElementById('copyInviteBtn').addEventListener('click', () => {
+          const room = document.getElementById('syncRoomInput').value.trim() || DEFAULT_ROOM_ID;
+          const base = window.location.href.split('?')[0].split('#')[0];
+          const inviteUrl = `${base}?room=${encodeURIComponent(room)}`;
+          copyTextSafe(inviteUrl);
+          CloudSync.showStatus(`Ссылка для комнаты «${room}» скопирована`, false);
+        });
+      }
+
+      bindEvents();
+      initSyncModal();
+      initMobileFloatingAddButton();
+      Render.all();
+      setInterval(() => Render.header(), 60000);
+      CloudSync.connect(CloudSync.loadConfig(), true);
+    })();
+  </script>
+</body>
+</html>
