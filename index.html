@@ -2187,8 +2187,8 @@
     <div class="modal-card">
       <div class="modal-header">
         <div class="modal-title-group">
-          <h2 id="syncModalTitle">Общая комната</h2>
-          <span class="modal-subtitle">Задачи синхронизируются в реальном времени через Supabase</span>
+          <h2 id="syncModalTitle">Общая доска</h2>
+          <span class="modal-subtitle">Синхронизация задач в реальном времени (Supabase Realtime)</span>
         </div>
         <button id="closeSyncModalBtn" class="btn-close-modal" type="button" aria-label="Закрыть окно">✕</button>
       </div>
@@ -2196,13 +2196,13 @@
       <form id="syncForm" class="form-grid">
         <div class="form-field">
           <label for="syncRoomInput">Название комнаты</label>
-          <input id="syncRoomInput" class="form-input" type="text" required placeholder="Пупсичная комната" />
+          <input id="syncRoomInput" class="form-input" type="text" required placeholder="workspace-demo" />
         </div>
 
         <div id="syncStatusMsg" class="sync-status-msg"></div>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button id="copyInviteBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem; flex:1;" type="button">Скопировать ссылку для партнёра</button>
+          <button id="copyInviteBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem; flex:1;" type="button">Скопировать ссылку-приглашение</button>
           <button id="forceRefreshSyncBtn" class="btn-secondary" style="height:40px; padding:0 16px; font-size:0.82rem;" type="button">Обновить</button>
         </div>
 
@@ -3513,7 +3513,7 @@
                 const presenceState = this.channel.presenceState();
                 const count = Object.keys(presenceState).length || 1;
                 this.peersOnline = count;
-                this.updateBadge('connected', count > 1 ? `${cfg.room} · Вместе` : cfg.room);
+                this.updateBadge('connected', count > 1 ? `Онлайн: ${count}` : 'Общая доска');
               })
               .subscribe(async (status) => {
                 if (status === 'SUBSCRIBED' && this.channel) {
@@ -3521,10 +3521,9 @@
                 }
               });
 
-            this.updateBadge('connected', cfg.room);
+            this.updateBadge('connected', this.peersOnline > 1 ? `Онлайн: ${this.peersOnline}` : 'Общая доска');
             if (!isAuto) {
-              const partnerText = this.peersOnline > 1 ? 'партнёр тоже в комнате' : 'ждём партнёра';
-              this.showStatus(`Подключено к комнате «${cfg.room}» (${partnerText})`, false);
+              this.showStatus(`Подключено к комнате «${cfg.room}» (в сети: ${this.peersOnline})`, false);
             }
             return true;
           } catch (err) {
@@ -3609,8 +3608,7 @@
           document.getElementById('syncKeyInput').value = cfg.key;
           const msgEl = document.getElementById('syncStatusMsg');
           if (CloudSync.connected) {
-            const partnerInfo = CloudSync.peersOnline > 1 ? 'партнёр онлайн' : 'ждём партнёра';
-            CloudSync.showStatus(`Подключено к комнате «${cfg.room}» (${partnerInfo})`, false);
+            CloudSync.showStatus(`Подключено к комнате «${cfg.room}» (в сети: ${CloudSync.peersOnline})`, false);
           } else if (CloudSync.lastReason) {
             CloudSync.showStatus(`Локальный режим: ${CloudSync.lastReason}`, false);
           } else {
