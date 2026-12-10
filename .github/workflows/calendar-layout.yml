@@ -8,11 +8,11 @@ permissions:
 jobs:
   webkit:
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.58.2-noble
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm install --no-save --no-package-lock playwright-core@1.58.2
-      - run: npx playwright-core install --with-deps webkit
       - run: node tests/calendar-layout.cjs
