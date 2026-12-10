@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" type="image/png" sizes="32x32" href="./tracker-icon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./tracker-icon-180.png" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KhWn8/M6kujoJi18htPS8hL07sH5o7Z+VPQDS8i5qOI='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-oagpJYieVwHi/HNbGqm4yK2E/yS1lnNyVIabS0axQhE='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Трекер задач — Рабочее пространство</title>
@@ -3400,7 +3400,7 @@
       }
 
       // ======================================================================
-      // MODULE 5: CLOUD SYNC (Supabase Realtime + localStorage cache)
+      // MODULE 5: CLOUD SYNC (protected Supabase rooms)
       // ======================================================================
       function roomFromInvite(url) {
         if (url.origin !== location.origin) return null;
@@ -3414,8 +3414,11 @@
       const CloudSync = {
         room: null,
         revision: null,
+        savedSnapshot: null,
         connected: false,
+        online: false,
         busy: false,
+        saving: false,
         pending: false,
         conflict: false,
 
@@ -3440,26 +3443,34 @@
 
         renderConnection() {
           const button = document.getElementById("syncBtn");
-          button.classList.toggle("connected", this.connected);
-          document.getElementById("syncBtnLabel").textContent = this.connected ? this.room.name : "Локально";
+          button.classList.toggle("connected", this.connected && this.online);
+          button.classList.toggle("standby", this.connected && (!this.online || this.conflict));
+          document.getElementById("syncBtnLabel").textContent = this.connected
+            ? this.room.name + (this.conflict ? " · Конфликт" : this.online ? "" : " · Нет связи")
+            : "Локально";
           document.getElementById("copyInviteBtn").disabled = !this.connected;
         },
 
         apply(data) {
           this.revision = data.revision;
-          state.tasks = data.payload.tasks;
-          state.availableTags = data.payload.availableTags || [...DEFAULT_TAGS];
+          this.savedSnapshot = {
+            tasks: data.payload.tasks,
+            availableTags: data.payload.availableTags || [...DEFAULT_TAGS]
+          };
+          Object.assign(state, structuredClone(this.savedSnapshot));
           Render.all();
         },
 
-        async connect(room, create = false) {
-          if (this.busy || this.pending) return;
+        async connect(room, create = false, discard = false) {
+          if (this.busy || (this.pending && !discard)) return;
           this.busy = true;
           try {
             const snapshot = create ? { tasks: [], availableTags: [...DEFAULT_TAGS] } : undefined;
             const data = await this.request(create ? "create" : "read", room, snapshot);
             this.room = room;
             this.connected = true;
+            this.online = true;
+            this.pending = false;
             this.conflict = false;
             this.apply(data);
             try { localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(room)); } catch (e) {}
@@ -3481,28 +3492,70 @@
           this.busy = true;
           try {
             if (this.pending) {
+              this.saving = true;
               this.pending = false;
+              const snapshot = structuredClone({ tasks: state.tasks, availableTags: state.availableTags });
               try {
-                const data = await this.request("save", this.room,
-                  { tasks: state.tasks, availableTags: state.availableTags }, this.revision);
+                const data = await this.request("save", this.room, snapshot, this.revision);
                 this.revision = data.revision;
+                this.savedSnapshot = data.payload;
                 this.showStatus("Изменения сохранены");
               } catch (error) {
                 this.pending = true;
-                this.conflict = error.message === "Room changed or invitation unavailable";
-                throw error;
+                if (error.message !== "Room changed or invitation unavailable") throw error;
+                const data = await this.request("read", this.room);
+                this.reconcile(data);
               }
             } else {
               const data = await this.request("read", this.room);
               if (!this.pending && data.revision !== this.revision) this.apply(data);
             }
+            this.online = true;
           } catch (error) {
+            if (!this.conflict) this.online = false;
             this.showStatus(this.conflict
               ? "У комнаты уже есть новая версия. Скопируйте свои правки и нажмите «Обновить», чтобы загрузить её."
               : "Связь с комнатой прервалась. Повторяем подключение.", true);
           } finally {
+            this.saving = false;
             this.busy = false;
+            this.renderConnection();
           }
+        },
+
+        reconcile(data) {
+          // A failed response can follow a successful write, so equal changes are safe to merge.
+          const same = (left, right) => {
+            if (left === right) return true;
+            if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+            const keys = Object.keys(left);
+            return keys.length === Object.keys(right).length
+              && keys.every(key => Object.hasOwn(right, key) && same(left[key], right[key]));
+          };
+          const merge = (base, local, remote, key) => {
+            const maps = [base, local, remote].map(items => new Map(items.map(item => [key(item), item])));
+            const merged = [];
+            for (const id of new Set([...maps[1].keys(), ...maps[2].keys()])) {
+              const [before, here, there] = maps.map(map => map.get(id));
+              const localChanged = !same(before, here);
+              if (localChanged && !same(before, there) && !same(here, there)) {
+                this.conflict = true;
+                throw new Error("Conflicting room edits");
+              }
+              const item = localChanged ? here : there;
+              if (item !== undefined) merged.push(item);
+            }
+            return merged;
+          };
+          const remoteTags = data.payload.availableTags || [...DEFAULT_TAGS];
+          const tasks = merge(this.savedSnapshot.tasks, state.tasks, data.payload.tasks, task => task.id);
+          const availableTags = merge(this.savedSnapshot.availableTags, state.availableTags, remoteTags, tag => tag);
+          this.revision = data.revision;
+          this.savedSnapshot = structuredClone({ tasks: data.payload.tasks, availableTags: remoteTags });
+          Object.assign(state, { tasks, availableTags });
+          this.pending = !same(tasks, this.savedSnapshot.tasks) || !same(availableTags, remoteTags);
+          if (!this.pending) this.showStatus("Изменения сохранены");
+          Render.all();
         },
 
         schedulePush() {
@@ -3528,18 +3581,22 @@
           this.showStatus("Включён локальный режим.");
         },
 
-        start() {
+        async start() {
           this.renderConnection();
           let room = roomFromInvite(new URL(location.href));
-          if (room) {
-            history.replaceState(null, "", location.pathname + location.search);
-          } else {
+          const fromInvite = Boolean(room);
+          if (!room) {
             try { room = JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY) || "null"); } catch (e) {}
           }
-          if (room?.name && /^[a-f0-9]{64}$/.test(room.token)) void this.connect(room);
+          if (room?.name && /^[a-f0-9]{64}$/.test(room.token) && await this.connect(room) && fromInvite) {
+            history.replaceState(null, "", location.href.split("#")[0]);
+          }
           setInterval(() => { if (!document.hidden) void this.tick(); }, 2500);
           window.addEventListener("beforeunload", (event) => {
-            if (this.connected && (this.pending || this.busy)) event.preventDefault();
+            if (this.connected && (this.pending || this.saving)) {
+              event.preventDefault();
+              event.returnValue = true;
+            }
           });
         }
       };
@@ -3610,14 +3667,13 @@
           if (!CloudSync.room || CloudSync.busy) return;
           if (CloudSync.pending && !CloudSync.conflict) return;
           if (CloudSync.conflict && !confirm("Загрузить сохранённую версию комнаты без ваших несохранённых правок?")) return;
-          CloudSync.pending = false;
-          void CloudSync.connect(CloudSync.room);
+          void CloudSync.connect(CloudSync.room, false, CloudSync.conflict);
         });
         document.getElementById("disconnectSyncBtn").addEventListener("click", () => CloudSync.disconnect());
         document.getElementById("copyInviteBtn").addEventListener("click", async () => {
           if (!CloudSync.connected) return;
           const { name, token } = CloudSync.room;
-          const url = new URL(location.pathname, location.origin);
+          const url = new URL(location.href);
           url.hash = new URLSearchParams({ room: name, invite: token }).toString();
           await copyTextSafe(url.href);
           CloudSync.showStatus("Приглашение скопировано. Отправьте его только участникам комнаты.");
