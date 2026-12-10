@@ -3,7 +3,7 @@
 <head>
   <link rel="icon" type="image/png" sizes="32x32" href="./tracker-icon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./tracker-icon-180.png" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XpmEh1VvcaSWNyaA/i56oZQruz/0yZFgUFKzSd79mPc='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-StyYLOKH4q5If+nPen2eGOSF4ud5EtbhqusRzMO3Uag='; connect-src https://degpekpxskhebacxjpal.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Трекер задач — Рабочее пространство</title>
@@ -2212,6 +2212,11 @@
         </div>
 
         <div id="syncStatusMsg" class="sync-status-msg" role="status" aria-live="polite"></div>
+        <button id="discardRoomChangesBtn" class="btn-secondary" type="button" hidden>Отменить неотправленные правки</button>
+        <div id="manualInviteField" hidden>
+          <label for="manualInviteInput">Ссылка для ручного копирования</label>
+          <input id="manualInviteInput" class="form-input" type="text" readonly autocomplete="off" />
+        </div>
         <button id="applyRoomChangesBtn" class="btn-secondary" type="button" hidden>Применить мои правки</button>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3479,6 +3484,8 @@
         online: false,
         busy: false,
         conflict: false,
+        oversized: false,
+        forgetOnIdle: false,
         lastEditTime: 0,
         volatileChanges: new Map(),
 
@@ -3491,7 +3498,11 @@
             signal: AbortSignal.timeout(10000)
           });
           const data = await response.json();
-          if (!response.ok) throw new Error(data.message || "Ошибка сервера");
+          if (!response.ok) {
+            const error = new Error(data.message || "Ошибка сервера");
+            error.code = data.code;
+            throw error;
+          }
           return data;
         },
 
@@ -3514,6 +3525,7 @@
             : this.waitingRoom ? "Локально · Ожидание комнаты" : "Локально";
           document.getElementById("copyInviteBtn").disabled = !this.connected;
           document.getElementById("applyRoomChangesBtn").hidden = !this.conflict;
+          document.getElementById("discardRoomChangesBtn").hidden = !this.oversized && !this.conflict;
           document.getElementById("resetDemoBtn").disabled = this.connected;
         },
 
@@ -3577,6 +3589,8 @@
           this.connected = true;
           this.online = online;
           this.conflict = false;
+          this.oversized = false;
+          hideManualInvite();
           this.rememberServer(data);
           this.showRoom();
           this.writeLocal(SYNC_STORAGE_KEY, room);
@@ -3608,10 +3622,12 @@
           } catch (error) {
             this.showStatus(error.message === "Room name already in use"
               ? "Это название уже занято. Выберите другое."
+              : error.code === "PT429" ? "Достигнут лимит создания комнат. Существующие комнаты доступны."
               : restore ? "Комната пока недоступна. Повторяем подключение."
               : "Комната недоступна. Проверьте ссылку или повторите попытку.", true);
           } finally {
             this.busy = false;
+            if (this.forgetOnIdle) this.disconnect(true);
             this.renderConnection();
           }
         },
@@ -3631,14 +3647,33 @@
               this.rememberServer(await this.request("read", this.room));
               this.online = true;
               const entries = this.changes();
+              let snapshot = this.server.payload;
+              const batch = [];
               for (const [key, change] of entries) {
-                const snapshot = applyRoomChanges(this.server.payload, change, preferLocal);
-                if (!roomValuesEqual(snapshot, this.server.payload)) {
-                  this.rememberServer(await this.request("save", this.room, snapshot, this.server.revision));
+                if (this.forgetOnIdle) return;
+                snapshot = applyRoomChanges(snapshot, change, preferLocal);
+                batch.push(key);
+                try {
+                  if (!roomValuesEqual(snapshot, this.server.payload)) {
+                    this.rememberServer(await this.request("save", this.room, snapshot, this.server.revision));
+                  }
+                } catch (error) {
+                  if (error.code !== "22023" || error.message !== "Invalid or oversized task list") throw error;
+                  this.oversized = true;
+                  continue;
                 }
-                if (!this.volatileChanges.delete(key)) localStorage.removeItem(key);
+                for (const savedKey of batch) {
+                  if (!this.volatileChanges.delete(savedKey)) localStorage.removeItem(savedKey);
+                }
+                batch.length = 0;
+                snapshot = this.server.payload;
+                this.oversized = false;
               }
               this.conflict = false;
+              if (batch.length) {
+                this.showStatus("Список слишком большой. Уменьшите его или отмените неотправленные правки.", true);
+                return;
+              }
               if (this.changes().length) {
                 this.showStatus("Правки сохранены в браузере и ожидают отправки.");
               } else if (reconnecting || entries.length) {
@@ -3660,8 +3695,9 @@
               : changed ? "Задачи обновились. Повторяем отправку правок."
               : "Нет связи. Правки отправятся после подключения.", true);
           } finally {
-            this.showRoom();
             this.busy = false;
+            if (this.forgetOnIdle) this.disconnect(true);
+            else this.showRoom();
             this.renderConnection();
           }
         },
@@ -3687,17 +3723,61 @@
           void this.tick();
         },
 
-        disconnect() {
-          if (this.busy || (this.connected && this.changes().length)) {
+        discardChanges() {
+          if (this.busy || !this.connected || (!this.oversized && !this.conflict)) return;
+          if (!confirm("Отменить все неотправленные правки этой комнаты в этом браузере?")) return;
+          for (const [key] of this.changes()) {
+            localStorage.removeItem(key);
+            this.volatileChanges.delete(key);
+          }
+          this.oversized = false;
+          this.conflict = false;
+          this.showRoom();
+          this.renderConnection();
+          this.showStatus("Неотправленные правки отменены.");
+          void this.tick();
+        },
+
+        disconnect(fromOtherTab = false) {
+          if (fromOtherTab && this.busy) {
+            this.forgetOnIdle = true;
+            return;
+          }
+          if (this.busy || (!fromOtherTab && this.connected && this.changes().length)) {
             this.showStatus("Сначала дождитесь отправки правок или разрешите конфликт.", true);
             return;
           }
+          if (!fromOtherTab) {
+            try {
+              const prefix = SYNC_STORAGE_KEY + ":room:";
+              for (let i = localStorage.length - 1; i >= 0; i--) {
+                const key = localStorage.key(i);
+                if (key?.startsWith(prefix) && key.endsWith(":snapshot")) localStorage.removeItem(key);
+              }
+              localStorage.removeItem(SYNC_STORAGE_KEY);
+            } catch (error) {
+              this.showStatus("Не удалось очистить данные комнат в браузере.", true);
+              return;
+            }
+          } else if (this.room) {
+            try { localStorage.removeItem(this.roomKey() + "snapshot"); } catch (error) {}
+          }
+          if (roomFromInvite(new URL(location.href))) {
+            history.replaceState(null, "", location.href.split("#")[0]);
+          }
+          hideManualInvite();
+          document.getElementById("inviteLinkInput").value = "";
           this.connected = false;
           this.waitingRoom = null;
           this.room = null;
+          this.server = null;
+          this.view = null;
           this.online = false;
+          this.conflict = false;
+          this.oversized = false;
+          this.forgetOnIdle = false;
+          this.volatileChanges.clear();
           state.lastDeleted = null;
-          try { localStorage.removeItem(SYNC_STORAGE_KEY); } catch (error) {}
           const local = Storage.load();
           state.tasks = local ? local.tasks : getDemoTasks();
           state.availableTags = local?.availableTags || [...DEFAULT_TAGS];
@@ -3721,6 +3801,10 @@
           }
           const retry = () => { void this.tick(); };
           setInterval(() => { if (!document.hidden) retry(); }, 2500);
+          window.addEventListener("storage", (event) => {
+            if (event.key !== SYNC_STORAGE_KEY || event.newValue !== null) return;
+            if (this.room || this.waitingRoom) this.disconnect(true);
+          });
           window.addEventListener("online", retry);
           window.addEventListener("pageshow", retry);
           document.addEventListener("visibilitychange", () => { if (!document.hidden) retry(); });
@@ -3733,22 +3817,9 @@
         }
       };
 
-      function copyTextSafe(text) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-        }
-        return Promise.resolve(fallbackCopy(text));
-      }
-
-      function fallbackCopy(text) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        document.body.removeChild(ta);
+      function hideManualInvite() {
+        document.getElementById("manualInviteField").hidden = true;
+        document.getElementById("manualInviteInput").value = "";
       }
 
       function initSyncModal() {
@@ -3761,9 +3832,13 @@
           document.getElementById("syncRoomInput").value = CloudSync.room?.name || "";
           syncModal.classList.add("open");
         });
-        closeBtn.addEventListener("click", () => syncModal.classList.remove("open"));
+        const close = () => {
+          hideManualInvite();
+          syncModal.classList.remove("open");
+        };
+        closeBtn.addEventListener("click", close);
         syncModal.addEventListener("click", (event) => {
-          if (event.target === syncModal) syncModal.classList.remove("open");
+          if (event.target === syncModal) close();
         });
         const inviteInput = document.getElementById("inviteLinkInput");
         const joinButton = document.getElementById("joinRoomBtn");
@@ -3776,7 +3851,7 @@
             CloudSync.showStatus("Вставьте полную ссылку, скопированную кнопкой «Скопировать ссылку-приглашение».", true);
             return;
           }
-          if (CloudSync.busy || CloudSync.pending) {
+          if (CloudSync.busy || (CloudSync.connected && CloudSync.changes().length)) {
             CloudSync.showStatus("Дождитесь сохранения текущих изменений и повторите вход.", true);
             return;
           }
@@ -3803,14 +3878,27 @@
             void CloudSync.tick(true);
           }
         });
+        document.getElementById("discardRoomChangesBtn").addEventListener("click", () => CloudSync.discardChanges());
         document.getElementById("disconnectSyncBtn").addEventListener("click", () => CloudSync.disconnect());
         document.getElementById("copyInviteBtn").addEventListener("click", async () => {
           if (!CloudSync.connected) return;
           const { name, token } = CloudSync.room;
           const url = new URL(location.href);
           url.hash = new URLSearchParams({ room: name, invite: token }).toString();
-          await copyTextSafe(url.href);
-          CloudSync.showStatus("Приглашение скопировано. Отправьте его только участникам комнаты.");
+          const activeRoom = CloudSync.room;
+          try {
+            await navigator.clipboard.writeText(url.href);
+            if (CloudSync.room !== activeRoom) return;
+            hideManualInvite();
+            CloudSync.showStatus("Приглашение скопировано. Отправьте его только участникам комнаты.");
+          } catch (error) {
+            if (CloudSync.room !== activeRoom || !syncModal.classList.contains("open")) return;
+            const input = document.getElementById("manualInviteInput");
+            document.getElementById("manualInviteField").hidden = false;
+            input.value = url.href;
+            input.select();
+            CloudSync.showStatus("Автоматическое копирование недоступно. Скопируйте выделенную ссылку вручную.", true);
+          }
         });
       }
 

@@ -4,6 +4,7 @@ alter table public.shared_rooms enable row level security;
 revoke all on public.shared_rooms from public, anon, authenticated;
 alter table public.shared_rooms add column if not exists invite_hash bytea;
 alter table public.shared_rooms add column if not exists revision bigint not null default 0;
+alter table public.shared_rooms add column if not exists public_created_at timestamptz;
 
 create or replace function public.tracker_room(
   action text,
@@ -32,13 +33,20 @@ begin
     snapshot is null or jsonb_typeof(snapshot -> 'tasks') is distinct from 'array'
     or pg_column_size(snapshot) > 1000000
   ) then
-    raise exception 'Invalid or oversized task list';
+    raise exception 'Invalid or oversized task list' using errcode = '22023';
   end if;
 
   case action
     when 'create' then
-      insert into public.shared_rooms as r (room_id, invite_hash, payload, updated_at)
-      values (room, key_hash, snapshot, now())
+      -- Serialize room creation so simultaneous requests share the same quota.
+      perform pg_catalog.pg_advisory_xact_lock(180154217, 1);
+      if (select count(*) from public.shared_rooms where public_created_at is not null) >= 100
+        or (select count(*) from public.shared_rooms
+            where public_created_at >= statement_timestamp() - interval '1 hour') >= 5 then
+        raise sqlstate 'PT429' using message = 'Room creation quota reached';
+      end if;
+      insert into public.shared_rooms as r (room_id, invite_hash, payload, updated_at, public_created_at)
+      values (room, key_hash, snapshot, now(), statement_timestamp())
       on conflict (room_id) do nothing
       returning r.payload, r.revision into room_payload, room_revision;
       if not found then raise exception 'Room name already in use'; end if;
